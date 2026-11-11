@@ -30133,6 +30133,58 @@ MonoBehaviour:
   - {x: -291.03906, y: -9.37088, z: 134.94531}
   _hasStopSign: 0
   _trafficLight: {fileID: 0}
+--- !u!1 &1331678033
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1331678035}
+  - component: {fileID: 1331678034}
+  m_Layer: 0
+  m_Name: CavV2X
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1331678034
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1331678033}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 163b9e4df0de40b1389a5ff41cc7b7e3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  _topic: /awsim/ground_truth/actors
+  _frameId: map
+  _publishHz: 20
+  _accelerationWindow: 0.05
+  _includeEgo: 1
+  _stationarySpeed: 0.1
+  _teleportSpeed: 100
+  _discoveryInterval: 0.5
+--- !u!4 &1331678035
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1331678033}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1335989575
 GameObject:
   m_ObjectHideFlags: 0
@@ -125495,6 +125547,7 @@ GameObject:
   - component: {fileID: 7848697407250353628}
   - component: {fileID: 1134508167459629688}
   - component: {fileID: 7848697407250353629}
+  - component: {fileID: 7848697407250353630}
   m_Layer: 0
   m_Name: Lexus RX450h 2015
   m_TagString: Untagged
@@ -142031,7 +142084,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _controlMode: 1
-  _autonomousInputComponent: {fileID: 6056376858615372094}
+  _autonomousInputComponent: {fileID: 7848697407250353630}
   _manuallyInputComponents:
   - {fileID: 4394927219266426567}
   - {fileID: 1106369955733339930}
@@ -203606,8 +203659,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2536238554574485815}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0.29036817, z: -0, w: -0.956915}
-  m_LocalPosition: {x: 220.54, y: -1.265, z: -278.39}
+  m_LocalRotation: {x: -0, y: -0.29054415, z: -0, w: 0.9568616}
+  m_LocalPosition: {x: 224.70898, y: -1.097882, z: -284.59375}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -262199,7 +262252,31 @@ MonoBehaviour:
     - {fileID: 1211622115}
     _enableSpawnCountLimit: 0
     _spawnCountLimit: 0
-  _routeTrafficSims: []
+  _routeTrafficSims:
+  - _enableSimulation: 1
+    _trafficSimNpcVehiclePrefabs:
+    - {fileID: 2563257946706820547, guid: 5c643d7707cd41f77ac0bff3ef39954c, type: 3}
+    - {fileID: -2738266875521181682, guid: 7bab18aca6215d54fa8ee68bb595bec3, type: 3}
+    - {fileID: 6508327500362848844, guid: 8d82c1af41bf717b5885d6a2769f29c6, type: 3}
+    - {fileID: 8544599814613540701, guid: 9a11b607502a658f1aa503f127d82d2d, type: 3}
+    - {fileID: 8478247347008641927, guid: 378087bf43313d6119ea339dda5147fb, type: 3}
+    _routeLanes:
+    - {fileID: 291539047}
+    - {fileID: 1224211304}
+    - {fileID: 2040244566}
+    - {fileID: 1814904249}
+    - {fileID: 469159834}
+    - {fileID: 499964476}
+    - {fileID: 968432087}
+    - {fileID: 299612582}
+    - {fileID: 1023157157}
+    - {fileID: 1556313812}
+    - {fileID: 1245376111}
+    - {fileID: 1511979862}
+    - {fileID: 727627276}
+    - {fileID: 1218170517}
+    _enableSpawnCountLimit: 0
+    _spawnCountLimit: 0
 --- !u!4 &7430865217497681371
 Transform:
   m_ObjectHideFlags: 0
@@ -272874,6 +272951,63 @@ MonoBehaviour:
   _egoStoppedVelocityThreshold: 0.1
   _rtcStartDistanceThreshold: 10
   _egoRigidbody: {fileID: 7005362477614563035}
+--- !u!114 &7848697407250353630
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2536238554574485815}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bac419c72c9f14671aeda54da33bd9ee, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  _vehicle: {fileID: 5918568205904402461}
+  _waypoints:
+  - {x: 224.70898, y: -1.2978821, z: -284.59375}
+  - {x: 212.0039, y: -1.15588, z: -265.60156}
+  - {x: 195.04782, y: -1.1718155, z: -240.25143}
+  - {x: 180.01367, y: -0.8858814, z: -218.35547}
+  - {x: 162.50232, y: -0.66704214, z: -192.99939}
+  - {x: 146.00215, y: -0.4679218, z: -166.98999}
+  - {x: 144.59766, y: -0.45588303, z: -164.35938}
+  - {x: 133.14648, y: -0.41688156, z: -137.21094}
+  - {x: 125.19766, y: -0.3894271, z: -107.36047}
+  - {x: 125.02344, y: -0.38888168, z: -106.41016}
+  - {x: 119.41736, y: -0.39562634, z: -75.93309}
+  - {x: 113.713394, y: -0.602582, z: -45.47536}
+  - {x: 107.8467, y: -0.73564583, z: -15.047781}
+  - {x: 102.06117, y: -0.98863983, z: 15.394609}
+  - {x: 101.14844, y: -1.0153809, z: 20.308594}
+  - {x: 95.603516, y: -1.1408825, z: 50.160156}
+  - {x: 89.22244, y: -1.3404851, z: 80.015335}
+  - {x: 86.375, y: -1.5343819, z: 93.50391}
+  - {x: 81.01287, y: -1.8358601, z: 123.69035}
+  - {x: 78.60742, y: -1.9553814, z: 138.32031}
+  - {x: 73.2594, y: -2.262796, z: 168.59085}
+  - {x: 72.046875, y: -2.301382, z: 175.42578}
+  - {x: 69.58143, y: -2.4819458, z: 191.9411}
+  - {x: 71.071075, y: -2.5683236, z: 196.33878}
+  - {x: 73.67811, y: -2.6667538, z: 200.16211}
+  - {x: 77.41812, y: -2.7886343, z: 202.92041}
+  - {x: 81.45508, y: -2.9308815, z: 205.24219}
+  - {x: 83.00391, y: -2.9883823, z: 206.02344}
+  - {x: 108.57422, y: -3.9288807, z: 221.89844}
+  - {x: 127.69308, y: -3.799932, z: 232.63487}
+  - {x: 132.4359, y: -3.7795243, z: 233.04443}
+  - {x: 148.53229, y: -3.8560238, z: 232.01859}
+  - {x: 153.45737, y: -3.907823, z: 229.13065}
+  - {x: 156.71825, y: -3.8728967, z: 225.65895}
+  - {x: 157.82227, y: -3.8628826, z: 224.09766}
+  _lookaheadBase: 6
+  _lookaheadPerSpeed: 0.6
+  _wheelBase: 2.79
+  _targetSpeed: 8
+  _cornerSpeed: 4.5
+  _speedP: 1.2
+  _brakeDistance: 18
+  _arriveRadius: 3
 --- !u!1 &7849257422963027588
 GameObject:
   m_ObjectHideFlags: 0
@@ -312720,3 +312854,4 @@ SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
   - {fileID: 1733682988}
+  - {fileID: 1331678035}
