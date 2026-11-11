@@ -5,9 +5,12 @@
 #   ./dev.sh                     interactive shell
 #   ./dev.sh ros2 topic list     one-off command
 #
-# The image already ships Humble, rclpy, CycloneDDS, colcon and the Autoware
-# message packages, so nothing extra has to be installed on the host. Do NOT
-# source a host ROS install in the shell that launches Unity.
+# The image is the Autoware runtime image: ROS 2 Humble, rclpy, CycloneDDS,
+# colcon and every Autoware message package. It can RUN anything and build
+# pure-Python packages, but it cannot compile — its slimming strips all
+# headers — so message packages are built by ./build.sh in ros:humble-ros-base.
+# Nothing is installed on the host. Do NOT source a host ROS install in the
+# shell that launches Unity.
 set -euo pipefail
 
 IMAGE="${CAV_IMAGE:-ghcr.io/autowarefoundation/autoware:latest-humble-runtime-cuda}"
@@ -25,7 +28,12 @@ fi
 # Run as the host user so build outputs in the mounted workspace stay
 # user-owned. HOME/ROS_HOME point into the workspace because that uid has no
 # home directory inside the image.
-exec docker run --rm "${TTY[@]}" \
+# Clean shutdown on `docker stop`: --init puts tini at PID 1 to forward the
+# signal, and SIGINT (what Ctrl-C sends) is the one ros2 launch shuts down on
+# gracefully. Without both, ros2 launch is either SIGKILLed after 10 s (no
+# --init) or torn down by SIGTERM (no --stop-signal), and rosbag2 never writes
+# metadata.yaml. Recover such a bag with `ros2 bag reindex -s sqlite3 <dir>`.
+exec docker run --rm --init --stop-signal SIGINT --stop-timeout 30 "${TTY[@]}" \
   --network host --ipc host \
   --user "$(id -u):$(id -g)" \
   -e HOME=/ws/.home \

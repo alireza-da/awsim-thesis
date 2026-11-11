@@ -648,6 +648,87 @@ var rosAngularVelocity = Ros2Utility.UnityToRos2AngularVelocity(_vehicle.Angular
       </div>
     </div>
 
+    <div class="issue">
+      <div class="head"><span class="tag">10 · Docker</span><span class="title">The Autoware runtime image can run ROS 2 but cannot compile anything</span></div>
+      <div class="rows">
+        <div class="row symptom"><div class="lbl">Symptom</div><div class="c">
+          <p>
+            Building the V2X message package (<code>cav_v2x_msgs</code>) inside
+            <code>autoware:latest-humble-runtime-cuda</code> fails in a sequence of ways that look like a
+            broken toolchain; fixing each one only reveals the next:
+          </p>
+          <div class="err">cc: fatal error: cannot execute 'cc1': execvp: No such file or directory
+/usr/bin/ld: cannot find Scrt1.o / crti.o
+fatal error: rosidl_runtime_c/message_type_support_struct.h: No such file or directory</div>
+        </div></div>
+        <div class="row cause"><div class="lbl">Cause</div><div class="c">
+          <p>
+            The runtime image is deliberately slimmed after install. <code>dpkg</code> still lists
+            <code>gcc</code>, <code>libc6-dev</code> and every <code>ros-humble-*-dev</code> package as installed,
+            but their files were deleted: the GCC backends, the C runtime start files, all of
+            <code>/usr/include</code>, and every directory under <code>/opt/ros/humble/include</code>
+            (empty). Reinstalling individual packages just moves the failure. The image is built to
+            <em>run</em> Autoware, never to compile against it.
+          </p>
+        </div></div>
+        <div class="row fix"><div class="lbl">Fix</div><div class="c">
+          <p>
+            Build in two stages (<code>cav-v2x/build.sh</code>). Packages that need a compiler (message
+            type support) build in the stock <code>ros:humble-ros-base</code> image (264 MB, full headers
+            and GCC). Pure-Python packages build and run in the runtime image. Both are ROS 2 Humble on
+            Ubuntu 22.04 / Python 3.10, so the generated libraries only depend on core rosidl libraries
+            both images ship.
+          </p>
+          <pre><code>./build.sh --clean      # stage 1: ros:humble-ros-base  → cav_v2x_msgs
+                        # stage 2: runtime image (./dev.sh) → cav_v2x</code></pre>
+          <p>
+            <strong>Verified</strong> by a serialize/deserialize round-trip of every message in the runtime
+            image (172-byte CDR for <code>V2xTransmission</code>). <code>--clean</code> matters after a failed
+            attempt in the runtime image: a stale <code>CMakeCache.txt</code> keeps pointing at its compiler.
+          </p>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="issue">
+      <div class="head"><span class="tag">11 · Docker</span><span class="title">Stopping a containerised <code>ros2 launch</code> loses the rosbag index</span></div>
+      <div class="rows">
+        <div class="row symptom"><div class="lbl">Symptom</div><div class="c">
+          <p>
+            After <code>docker stop</code> on a container running <code>ros2 launch … record:=true</code>,
+            the bag directory holds a 30 MB <code>.db3</code> but no <code>metadata.yaml</code>, and
+            <code>ros2 bag info</code> refuses it. Docker reports exit 137 after a 10 s wait, or exit 143
+            immediately.
+          </p>
+          <div class="err">Could not find metadata in bag directory bags/testbed_20261111_094402</div>
+        </div></div>
+        <div class="row cause"><div class="lbl">Cause</div><div class="c">
+          <ul>
+            <li>
+              <strong>Exit 137.</strong> Without <code>--init</code>, the launched process is PID 1 in the
+              container. The kernel drops signals PID 1 has no handler for, so SIGTERM is ignored and Docker
+              SIGKILLs it after the grace period.
+            </li>
+            <li>
+              <strong>Exit 143.</strong> With <code>--init</code> alone, tini forwards SIGTERM, but
+              <code>ros2 launch</code> only runs its orderly shutdown for SIGINT (Ctrl-C). The recorder dies
+              before flushing its cache and writing the index.
+            </li>
+          </ul>
+        </div></div>
+        <div class="row fix"><div class="lbl">Fix</div><div class="c">
+          <p>In <code>dev.sh</code>, have Docker deliver SIGINT through tini and allow time to flush:</p>
+          <pre><code>docker run --rm --init --stop-signal SIGINT --stop-timeout 30 …</code></pre>
+          <p>
+            <strong>Verified:</strong> <code>docker stop</code> now returns in 0.3 s; the log shows
+            "Writing remaining messages from cache", every node "finished cleanly", and the bag has
+            <code>metadata.yaml</code>. A bag already cut off can be recovered:
+          </p>
+          <pre><code>./dev.sh ros2 bag reindex -s sqlite3 bags/&lt;dir&gt;</code></pre>
+        </div></div>
+      </div>
+    </div>
+
   </section>
 
   <section>
@@ -693,6 +774,7 @@ docker info | grep -A1 Runtimes
   </section>
 
   <footer>
+    Part of Alireza Davoodi's MSc thesis work, Shiraz University of Technology.
     Recorded while bringing up AWSIM v2.0.1 with the Shinjuku map on Ubuntu 22.04.
     Under URP, AWSIM's vehicle-light code sets <code>_EmissiveColor</code> material properties that
     don't exist on URP shaders — HDRP-only, cosmetic, safe to collapse in the Console.

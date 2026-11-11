@@ -98,7 +98,7 @@
         <tbody>
           <tr><td class="k">0</td><td>ROS 2 environment that sees AWSIM's DDS graph</td><td><span class="pill done">Done</span></td></tr>
           <tr><td class="k">1</td><td>Ground-truth state for every actor, published from Unity</td><td><span class="pill done">Done</span></td></tr>
-          <tr><td class="k">2</td><td>V2X message package, OBU emulator, channel emulator, recorder</td><td><span class="pill todo">Planned</span></td></tr>
+          <tr><td class="k">2</td><td>V2X message package, OBU emulator, channel emulator, recorder</td><td><span class="pill done">Done</span></td></tr>
           <tr><td class="k">3</td><td>Honest two-vehicle baseline; numeric check of Wang's conflict charts</td><td><span class="pill todo">Planned</span></td></tr>
           <tr><td class="k">4</td><td>Attack injector (VeReMi set + conflicting intent), ground-truth labels</td><td><span class="pill todo">Planned</span></td></tr>
           <tr><td class="k">5</td><td>Trust module, adaptive charts, comparison against a plausibility baseline</td><td><span class="pill todo">Planned</span></td></tr>
@@ -153,11 +153,19 @@ Python V2X layer (ROS 2 Humble, run via ./dev.sh)
       <div class="body">
         <p>
           No host ROS install. The Autoware image already pulled for the bring-up ships ROS 2
-          Humble, <code>rclpy</code>, CycloneDDS, <code>colcon</code>/<code>cmake</code>/<code>g++</code>,
-          and the Autoware message packages — everything needed to run and build Python nodes.
+          Humble, <code>rclpy</code>, CycloneDDS, <code>colcon</code> and the Autoware message
+          packages — everything needed to <em>run</em> nodes and build pure-Python packages.
           Avoiding a host install also honours AWSIM's warning never to have ROS sourced in the
           shell that launches Unity.
         </p>
+        <div class="note warn">
+          <p>
+            <strong>Corrected in step 2:</strong> this image cannot compile. It lists <code>g++</code>
+            and the ROS <code>-dev</code> packages as installed, but slimming deleted their headers and
+            compiler backends (bring-up Issue 10). Message packages are built in
+            <code>ros:humble-ros-base</code> by <code>./build.sh</code>.
+          </p>
+        </div>
         <p>Research code lives in its own git repo, <code>~/Code/cav-v2x</code>. Its launcher runs any command on AWSIM's DDS domain:</p>
         <pre><code>cd ~/Code/cav-v2x
 ./dev.sh                         # interactive ROS 2 shell
@@ -298,9 +306,137 @@ AWSIM → CAV V2X → Add Actor State Publisher      # adds GameObject "CavV2X",
       </div>
     </div>
 
+    <div class="step">
+      <div class="head"><span class="num">02</span><span class="title">V2X messages, OBU emulator, channel emulator, recorder</span><span class="pill done">Done</span></div>
+      <div class="body">
+        <p>
+          Turns ground truth into over-the-air V2X traffic. Every actor gets an emulated on-board
+          unit (OBU) that broadcasts status and intent. A channel emulator decides, per receiver,
+          whether each frame arrives and when. Everything is recorded for offline evaluation.
+        </p>
+        <pre><code>/awsim/ground_truth/actors ──► obu_emulator ──► /v2x/tx  (V2xTransmission)
+                                                  │
+                    ground-truth positions ──► channel_emulator
+                                                  ├─► /v2x/rx/ego/status   (V2xStatus)
+                                                  └─► /v2x/rx/ego/intent   (V2xIntent)</code></pre>
+
+        <h3>Build and run</h3>
+        <pre><code>cd ~/Code/cav-v2x
+./build.sh --clean                                   # two-stage build, see below
+./dev.sh "cd src/cav_v2x &amp;&amp; python3 -m pytest -q test"   # 24 unit tests
+
+# AWSIM in Play, then:
+./dev.sh ros2 launch cav_v2x testbed.launch.py                 # honest baseline
+./dev.sh ros2 launch cav_v2x testbed.launch.py record:=true    # + rosbag in bags/
+./dev.sh ros2 launch cav_v2x testbed.launch.py config:=/ws/my_experiment.yaml
+
+./dev.sh python3 tools/check_v2x.py --seconds 40               # validate (another terminal)</code></pre>
+
+        <h3>What was added</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>File</th><th>Role</th></tr></thead>
+            <tbody>
+              <tr><td class="k">src/cav_v2x_msgs/msg/V2xStatus.msg</td><td>Status: the core of an SAE J2735 BSM / ETSI CAM (position, heading, speed, longitudinal acceleration, yaw rate, size). Each field annotated with its BSM equivalent.</td></tr>
+              <tr><td class="k">src/cav_v2x_msgs/msg/V2xIntent.msg</td><td>Intent: Wang et al. Definition 2, speed and acceleration bounds over <code>[stamp, valid_until]</code>. No standard message carries these.</td></tr>
+              <tr><td class="k">src/cav_v2x_msgs/msg/V2xTransmission.msg</td><td>Envelope on <code>/v2x/tx</code>: the payload plus the <em>physical</em> transmitter id and an optional target list. Never forwarded to receivers.</td></tr>
+              <tr><td class="k">cav_v2x/actors.py</td><td>Station ids (<code>kind &lt;&lt; 24 | id</code>; names <code>ego</code>, <code>npc&lt;N&gt;</code>), UUID decoding, <code>TrackedObject</code> → <code>Actor</code>.</td></tr>
+              <tr><td class="k">cav_v2x/obu_emulator.py</td><td>Node: per-actor status and intent from ground truth, per-sender sequence numbers.</td></tr>
+              <tr><td class="k">cav_v2x/intent_policy.py</td><td>Placeholder honest intent: a nominal envelope (+3 / −2 m/s², 25 m/s cap, 5 s horizon) around current speed.</td></tr>
+              <tr><td class="k">cav_v2x/channel_model.py</td><td>Pure link model: range cut-off, distance-dependent loss, delay with jitter, seeded RNG.</td></tr>
+              <tr><td class="k">cav_v2x/channel_emulator.py</td><td>Node: one link evaluation per transmission per receiver, delivery queue on sim time.</td></tr>
+              <tr><td class="k">config/testbed.yaml, launch/testbed.launch.py</td><td>Honest-baseline parameters; launch with optional <code>record:=true</code>.</td></tr>
+              <tr><td class="k">build.sh, tools/check_v2x.py</td><td>Two-stage build; end-to-end validation against ground truth.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Design decisions</h3>
+        <ul>
+          <li><strong>Claimed vs physical identity.</strong> <code>sender_id</code> and every payload field are what the sender <em>claims</em>. The channel decides range and loss from <code>transmitter_station_id</code> and simulator positions, so a sender that lies about its position or identity cannot fool the radio model. That separation is what later makes position-spoofing and Sybil attacks expressible and their ground truth recordable.</li>
+          <li><strong>Targeted transmissions.</strong> <code>targets</code> lets one physical sender give different receivers different intents, one of the thesis's attacks; empty means broadcast.</li>
+          <li><strong>Rates.</strong> Status at 10 Hz (BSM nominal), intent at 1 Hz. Each station gets a seeded random phase so the senders don't all transmit at the same instant. Due times advance from the previous deadline (same fix as step 1), so the 10 Hz schedule is exact even though it's only checked on 20 Hz ground-truth frames.</li>
+          <li><strong>Sim time throughout.</strong> Both nodes use <code>/clock</code>; pausing AWSIM pauses the channel, and recorded bags are stamped in sim time (<code>ros2 bag record --use-sim-time</code>).</li>
+          <li><strong>Reproducible.</strong> Every random draw (phases, loss, jitter) comes from seeded generators set in the YAML config.</li>
+          <li><strong>Recorded topics:</strong> <code>/clock</code>, <code>/awsim/ground_truth/actors</code>, <code>/v2x/*</code>, <code>/vehicle/status/velocity_status</code> — enough to re-evaluate any detector offline against ground truth.</li>
+        </ul>
+
+        <h3>Channel parameters (honest baseline)</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Parameter</th><th>Default</th><th>Meaning</th></tr></thead>
+            <tbody>
+              <tr><td class="k">receivers</td><td>[ego]</td><td>Stations that get an <code>/v2x/rx/&lt;name&gt;/…</code> inbox.</td></tr>
+              <tr><td class="k">range_m</td><td>300</td><td>Hard cut-off, typical DSRC / C-V2X sidelink range.</td></tr>
+              <tr><td class="k">base_loss → edge_loss</td><td>0 → 0</td><td>Loss probability at 0 m and at the range edge, quadratic in between.</td></tr>
+              <tr><td class="k">delay_mean ± delay_jitter</td><td>5 ± 2 ms</td><td>Uniform; counted from the payload's generation stamp.</td></tr>
+              <tr><td class="k">tick_s</td><td>5 ms</td><td>Release-check period of the delivery queue.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Validation — 10/10 checks, 40 s run, 550 m range</h3>
+        <p>
+          With the default 300 m range the first run delivered nothing, and that was correct. AWSIM
+          spawns NPC traffic in a different part of Shinjuku, 368–655 m from the parked ego, so
+          <code>check_v2x.py</code> reports the nearest-sender distance and skips the delivery check
+          when nobody is in range. The validation run used a 550 m range so both branches (in and out
+          of range) were exercised in the same run.
+        </p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Check</th><th>Result</th></tr></thead>
+            <tbody>
+              <tr><td>Status rate per station</td><td>10.00 Hz, all 13 stations</td></tr>
+              <tr><td>Sequence gaps</td><td>0 missing <code>msg_count</code> values</td></tr>
+              <tr><td>Intent rate per station</td><td>1.00 Hz</td></tr>
+              <tr><td>Status equals ground truth at its stamp</td><td>max deviation 0, 4393/4393 matched</td></tr>
+              <tr><td>Intent bounds well-formed</td><td>0 / 439 malformed</td></tr>
+              <tr><td>No self-delivery</td><td>0</td></tr>
+              <tr><td>Delivery inside range (lossless)</td><td>651 / 653 (the 2 were in flight at shutdown)</td></tr>
+              <tr><td>Nothing delivered beyond range</td><td>0 / 3340 leaked</td></tr>
+              <tr><td>Payload unmodified in transit</td><td>0 differing</td></tr>
+              <tr><td>Latency ≤ delay + clock step + tick</td><td>p50 20.0 · p99 39.7 · max 43.6 ms (bound 65.1 ms)</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="note warn">
+          <p>
+            <strong>Simulator limit on latency.</strong> AWSIM publishes <code>/clock</code> at a steady
+            100 Hz of wall time, but stamps it with Unity's <em>frame</em> time. Sim time therefore advances
+            in render-frame jumps — p50 17.9 ms, p99 34 ms, max 53 ms on this machine (~55 fps with the
+            Editor). No sim-time timer can fire between two jumps, so delivered latency is roughly
+            max(configured delay, frame step): <strong>configured delays below one frame (~20 ms) are not
+            resolvable</strong>. For the thesis, either treat the effective V2X latency as ~20 ms (close to
+            the ~30 ms AutowareV2X measured in the field), or raise the frame rate (smaller window, no
+            Editor) before studying sub-frame delays.
+          </p>
+        </div>
+
+        <h3>Problems hit while building it</h3>
+        <ul>
+          <li><strong>The Autoware runtime image cannot compile.</strong> <code>cc1</code>, the C runtime start files, <code>/usr/include</code> and every ROS header are deleted even though <code>dpkg</code> says they're installed. Fixed with a two-stage <code>build.sh</code>: messages in <code>ros:humble-ros-base</code>, Python in the runtime image. Bring-up Issue 10.</li>
+          <li><strong>Link delay was counted from the wrong instant.</strong> The first version scheduled delivery at <em>receive-time + delay</em>, using the channel emulator's clock when the frame reached it over DDS. DDS and <code>/clock</code> lag added silently to the configured delay (observed max 50 ms vs 7 ms configured). Delay now runs from the payload's generation stamp, the instant the OBU transmitted.</li>
+          <li><strong>Stopping the launch lost the bag index.</strong> <code>docker stop</code> killed <code>ros2 launch</code> before rosbag2 wrote <code>metadata.yaml</code>. Fixed with <code>--init --stop-signal SIGINT</code> in <code>dev.sh</code>; truncated bags are recovered with <code>ros2 bag reindex -s sqlite3</code>. Bring-up Issue 11.</li>
+          <li><strong>The validator crashed with <code>'ROSClock' object is not callable</code>.</strong> Naming a callback <code>_clock</code> on an rclpy <code>Node</code> shadows the node's internal clock attribute. Callbacks are now named <code>_on_*</code>.</li>
+        </ul>
+
+        <div class="note">
+          <p>
+            <strong>Intent policy is a placeholder.</strong> The nominal envelope (−2 … +3 m/s²) is what
+            an honest sender <em>claims</em>; AWSIM's NPCs can still brake at up to 20 m/s² (step 1), so
+            honest senders will occasionally violate their own intent. Step 3 measures how often, before
+            any trust logic treats a violation as evidence of an attack.
+          </p>
+        </div>
+      </div>
+    </div>
+
   </section>
 
   <footer>
+    Part of Alireza Davoodi's MSc thesis work, Shiraz University of Technology.
     Companion to “Bringing up AWSIM and Autoware on Linux”, which records every platform bug
     patched along the way. Code: <code>~/Code/cav-v2x</code>; AWSIM: <code>~/Code/awsim</code>.
   </footer>
