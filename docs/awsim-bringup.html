@@ -1,0 +1,701 @@
+<title>AWSIM &amp; Autoware Bring-Up</title>
+<!-- Living document. Source of truth: this file (cav-v2x/docs).
+     Published to https://claude.ai/code/artifact/767badc3-a925-4c90-892d-e496bc4f667e
+     Append every patched bug as a new .issue card; republish to the same URL. -->
+<style>
+  /* ---------- Light palette: complete, on bare :root ---------- */
+  :root {
+    --ground:       #F1F3F5;
+    --surface:      #FFFFFF;
+    --sunk:         #E5E9EC;
+    --line:         #C9D2D8;
+    --line-soft:    #DDE4E8;
+    --text:         #10181D;
+    --text-dim:     #46565F;
+    --text-faint:   #6B7C86;
+
+    --accent:       #1D6E8C;
+    --accent-soft:  #DCEBF1;
+    --symptom:      #A8342B;
+    --symptom-soft: #F7E2E0;
+    --fix:          #1F6B45;
+    --fix-soft:     #DDEDE3;
+
+    --shadow: 0 1px 2px rgba(16,24,29,.06), 0 10px 26px -14px rgba(16,24,29,.22);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground:       #0B1114;
+      --surface:      #131C21;
+      --sunk:         #0E1619;
+      --line:         #29373E;
+      --line-soft:    #1E2A30;
+      --text:         #E3EBEF;
+      --text-dim:     #A0B1B9;
+      --text-faint:   #788B94;
+
+      --accent:       #5CB6D1;
+      --accent-soft:  #14313C;
+      --symptom:      #E4736A;
+      --symptom-soft: #331917;
+      --fix:          #63BE8F;
+      --fix-soft:     #142A1F;
+
+      --shadow: 0 1px 2px rgba(0,0,0,.45), 0 12px 32px -16px rgba(0,0,0,.8);
+    }
+  }
+  :root[data-theme="dark"] {
+    --ground:       #0B1114;
+    --surface:      #131C21;
+    --sunk:         #0E1619;
+    --line:         #29373E;
+    --line-soft:    #1E2A30;
+    --text:         #E3EBEF;
+    --text-dim:     #A0B1B9;
+    --text-faint:   #788B94;
+    --accent:       #5CB6D1;
+    --accent-soft:  #14313C;
+    --symptom:      #E4736A;
+    --symptom-soft: #331917;
+    --fix:          #63BE8F;
+    --fix-soft:     #142A1F;
+    --shadow: 0 1px 2px rgba(0,0,0,.45), 0 12px 32px -16px rgba(0,0,0,.8);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 16.5px;
+    line-height: 1.62;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap {
+    max-width: 52rem;
+    margin: 0 auto;
+    padding: clamp(1.8rem, 5vw, 4rem) clamp(1rem, 4vw, 2rem) 6rem;
+    display: flex;
+    flex-direction: column;
+    gap: 3rem;
+  }
+
+  header { display: flex; flex-direction: column; gap: .85rem; }
+  .eyebrow {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: .72rem; letter-spacing: .15em; text-transform: uppercase;
+    color: var(--text-faint);
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(2rem, 5.6vw, 2.9rem);
+    line-height: 1.06; letter-spacing: -.03em; font-weight: 680;
+    text-wrap: balance;
+  }
+  .standfirst { margin: 0; font-size: 1.08rem; color: var(--text-dim); max-width: 42rem; text-wrap: pretty; }
+
+  section { display: flex; flex-direction: column; gap: 1rem; }
+  h2 {
+    margin: 0; font-size: 1.38rem; letter-spacing: -.018em; font-weight: 660;
+    text-wrap: balance;
+    padding-bottom: .5rem; border-bottom: 2px solid var(--line-soft);
+  }
+  h3 { margin: .4rem 0 0; font-size: 1rem; font-weight: 650; }
+  p { margin: 0; text-wrap: pretty; }
+
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: .87em;
+    background: var(--sunk); border: 1px solid var(--line-soft);
+    border-radius: 4px; padding: .07em .33em;
+    word-break: break-word;
+  }
+  pre {
+    margin: 0; background: var(--sunk);
+    border: 1px solid var(--line-soft); border-radius: 8px;
+    padding: .9rem 1.05rem; overflow-x: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: .84rem; line-height: 1.58;
+  }
+  pre code { background: none; border: 0; padding: 0; font-size: inherit; }
+
+  .tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+  table { border-collapse: collapse; width: 100%; font-size: .89rem; }
+  th, td { text-align: left; padding: .6rem .85rem; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  thead th {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: .69rem; letter-spacing: .12em; text-transform: uppercase;
+    color: var(--text-faint); font-weight: 700; background: var(--sunk);
+  }
+  tbody tr:last-child td { border-bottom: 0; }
+  td.k { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .83rem; white-space: nowrap; }
+  td.v { font-variant-numeric: tabular-nums; }
+
+  .steps { display: flex; flex-direction: column; gap: 0; }
+  .step {
+    display: grid; grid-template-columns: 2.4rem 1fr; gap: 0 .9rem;
+    padding: 1.05rem 0; border-top: 1px solid var(--line-soft);
+  }
+  .step:last-child { border-bottom: 1px solid var(--line-soft); }
+  .step .n {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: .8rem; font-variant-numeric: tabular-nums;
+    color: var(--accent); font-weight: 700; padding-top: .16rem;
+  }
+  .step .b { display: flex; flex-direction: column; gap: .5rem; min-width: 0; }
+
+  .issue {
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: 10px; box-shadow: var(--shadow);
+    overflow: hidden;
+    display: flex; flex-direction: column;
+  }
+  .issue > .head {
+    padding: .85rem 1.1rem;
+    border-bottom: 1px solid var(--line-soft);
+    display: flex; align-items: baseline; gap: .7rem; flex-wrap: wrap;
+  }
+  .issue .tag {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: .66rem; letter-spacing: .12em; text-transform: uppercase;
+    font-weight: 700; padding: .16rem .45rem; border-radius: 4px;
+    background: var(--accent-soft); color: var(--accent); white-space: nowrap;
+  }
+  .issue .title { font-weight: 650; font-size: 1rem; }
+  .issue .rows { display: flex; flex-direction: column; }
+  .row {
+    display: grid; grid-template-columns: 5.4rem 1fr; gap: 0 .85rem;
+    padding: .8rem 1.1rem;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .row:last-child { border-bottom: 0; }
+  .row .lbl {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: .68rem; letter-spacing: .1em; text-transform: uppercase;
+    font-weight: 700; padding-top: .22rem;
+  }
+  .row.symptom .lbl { color: var(--symptom); }
+  .row.cause   .lbl { color: var(--text-faint); }
+  .row.fix     .lbl { color: var(--fix); }
+  .row.fix     { background: var(--fix-soft); }
+  .row .c { min-width: 0; display: flex; flex-direction: column; gap: .55rem; }
+
+  .err {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: .8rem; color: var(--symptom);
+    background: var(--symptom-soft); border-radius: 6px;
+    padding: .5rem .7rem; overflow-x: auto; white-space: pre-wrap; word-break: break-word;
+  }
+
+  ul { margin: 0; padding-left: 1.15rem; display: flex; flex-direction: column; gap: .35rem; }
+  li::marker { color: var(--text-faint); }
+
+  .note {
+    border-left: 3px solid var(--accent); background: var(--accent-soft);
+    padding: .8rem 1rem; border-radius: 0 8px 8px 0;
+    font-size: .93rem;
+  }
+
+  footer {
+    border-top: 1px solid var(--line-soft); padding-top: 1rem;
+    font-size: .85rem; color: var(--text-faint); text-wrap: pretty;
+  }
+</style>
+
+<div class="wrap">
+
+  <header>
+    <div class="eyebrow">Ubuntu 22.04 · RTX 4060 · Unity 6000.0.61f1</div>
+    <h1>Bringing up AWSIM and Autoware on Linux</h1>
+    <p class="standfirst">
+      A working record of the install, the machine it ran on, and every failure that had to be
+      diagnosed along the way — including one that cost most of a night and isn't documented anywhere upstream.
+    </p>
+  </header>
+
+  <section>
+    <h2>The machine this was installed on</h2>
+    <p>
+      Recorded so results are reproducible and resource limits are explicit. Two of the
+      failures below were caused by driver or resource state rather than by AWSIM itself.
+    </p>
+
+    <h3>Hardware</h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Component</th><th>Spec</th><th>Bearing on the install</th></tr></thead>
+        <tbody>
+          <tr><td class="k">CPU</td><td class="v">Intel Core i5-14600KF</td><td>14 cores / 20 threads. Shader compilation saturates all of them at ~400%.</td></tr>
+          <tr><td class="k">GPU</td><td class="v">NVIDIA RTX 4060</td><td>8 GiB VRAM. <strong>Single GPU, no integrated graphics</strong> — which is what ruled out PRIME/Optimus as a cause of Issue 07.</td></tr>
+          <tr><td class="k">VRAM used</td><td class="v">~5.9 GiB peak</td><td>AWSIM playing the Shinjuku scene. Headroom exists but isn't large.</td></tr>
+          <tr><td class="k">RAM</td><td class="v">15 GiB</td><td>The binding constraint. Enough for AWSIM plus <em>one</em> Autoware container, not two.</td></tr>
+          <tr><td class="k">Swap</td><td class="v">16 GiB</td><td>Did not exist initially — see Issue 06.</td></tr>
+          <tr><td class="k">Disk</td><td class="v">120 GB root (ext4, NVMe)</td><td>Dual-boot machine; Linux has only this partition, the rest is NTFS.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Operating system</h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Component</th><th>Version</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td class="k">Distribution</td><td class="v">Ubuntu 22.04.5 LTS</td><td>Required — ROS 2 Humble targets Jammy.</td></tr>
+          <tr><td class="k">Kernel</td><td class="v">6.8.0-138-generic</td><td>Was 6.8.0-136 at setup. Must have a matching NVIDIA module (Issue 02).</td></tr>
+          <tr><td class="k">NVIDIA driver</td><td class="v">595.99.02</td><td>Was 595.84 at setup. Userspace and kernel module must agree.</td></tr>
+          <tr><td class="k">Desktop</td><td class="v">GNOME on X11</td><td>Not Wayland. Relevant to Issue 03 (GTK dialogs) and to screen capture.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Software stack</h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Component</th><th>Version</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td class="k">Unity</td><td class="v">6000.0.61f1</td><td>Exact version AWSIM requires.</td></tr>
+          <tr><td class="k">AWSIM</td><td class="v">v2.0.1</td><td>Shinjuku map.</td></tr>
+          <tr><td class="k">Render pipeline</td><td class="v">URP</td><td>Switched from HDRP, which renders nothing here — Issue 07.</td></tr>
+          <tr><td class="k">ROS 2 / RMW</td><td class="v">Humble · rmw_cyclonedds_cpp</td><td>Ros2ForUnity standalone build, bundled with AWSIM.</td></tr>
+          <tr><td class="k">RGL (LiDAR)</td><td class="v">0.18.0</td><td>Robotec GPU LiDAR, bundled.</td></tr>
+          <tr><td class="k">Docker</td><td class="v">29.1.3 + Compose 2.40.3</td><td>Plus <code>nvidia-container-toolkit</code>.</td></tr>
+          <tr><td class="k">Autoware image</td><td class="v">latest-humble-runtime-cuda</td><td>The shipped compose tag doesn't exist — Issue 08.</td></tr>
+          <tr><td class="k">Python</td><td class="v">3.10.12</td><td>System default on Jammy.</td></tr>
+          <tr><td class="k">ffmpeg</td><td class="v">4.4.2</td><td>Only needed for screen capture.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Disk footprint</h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Item</th><th>Size</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td class="k">Unity Editor</td><td class="v">8.0 GB</td><td>Per installed version.</td></tr>
+          <tr><td class="k">AWSIM project</td><td class="v">8.6 GB</td><td><code>Library/</code> is 6.1 GB of regenerable cache; Shinjuku assets 1.5 GB.</td></tr>
+          <tr><td class="k">Autoware image</td><td class="v">14.7 GB</td><td>4.6 GB compressed download.</td></tr>
+          <tr><td class="k">Autoware map</td><td class="v">349 MB</td><td>Mostly the 215 MB point cloud.</td></tr>
+          <tr><td class="k"><strong>Total</strong></td><td class="v"><strong>~32 GB</strong></td><td>Plus 16 GB swap. Budget <strong>50 GB</strong> for a comfortable install.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note">
+      <p>
+        <strong>On resources.</strong> 15 GiB RAM is the real ceiling. It runs AWSIM plus one
+        Autoware container comfortably, but not two — which is why multi-vehicle work should use
+        AWSIM's own NPC traffic emitting V2X messages rather than extra Autoware instances. A full
+        Autoware <em>source</em> build is also out of reach on the remaining disk; use the prebuilt image.
+      </p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Setup sequence</h2>
+    <div class="steps">
+
+      <div class="step">
+        <div class="n">01</div>
+        <div class="b">
+          <h3>Clone AWSIM</h3>
+          <p>A full clone repeatedly died on TLS errors partway through. A shallow clone gets the working tree without years of large binary history.</p>
+          <pre><code>git clone --depth 1 https://github.com/autowarefoundation/AWSIM.git</code></pre>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="n">02</div>
+        <div class="b">
+          <h3>Install Unity 6000.0.61f1</h3>
+          <p>Via Unity Hub. The version must match exactly.</p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="n">03</div>
+        <div class="b">
+          <h3>Wrap the Unity binary with the ROS 2 environment</h3>
+          <p>
+            Launching from the Ubuntu applications menu skips your shell environment, so the DDS
+            variables never reach Unity. Wrapping the binary makes it work regardless of how it's started.
+          </p>
+          <pre><code>cd ~/Unity/Hub/Editor/6000.0.61f1/Editor/
+mv Unity Unity.bin
+tee Unity &gt;/dev/null &lt;&lt;'SH'
+#!/usr/bin/env bash
+export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+export CYCLONEDDS_URI=file:///home/YOUR_USERNAME/cyclonedds.xml
+exec "$(dirname "$0")/Unity.bin" "$@"
+SH
+chmod +x Unity</code></pre>
+          <p><strong>Substitute your real username.</strong> The upstream docs print a literal <code>/home/user/</code> — see Issue 01.</p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="n">04</div>
+        <div class="b">
+          <h3>Import the Shinjuku assets (1.37 GB)</h3>
+          <p>Import from the command line, not the Editor's file dialog, which hangs (Issue 03).</p>
+          <pre><code>~/Unity/Hub/Editor/6000.0.61f1/Editor/Unity \
+  -projectPath ~/Code/awsim \
+  -importPackage ~/Downloads/Shinjuku.unitypackage \
+  -batchmode -quit -logFile /tmp/import.log</code></pre>
+          <p>Lands in <code>Assets/Awsim/Externals/Shinjuku</code> — 1.5 GB, 2,335 files. Note the folder is <code>Awsim</code>, not <code>AWSIM</code> as the docs write it; case matters on Linux.</p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="n">05</div>
+        <div class="b">
+          <h3>Install Docker and the NVIDIA container runtime</h3>
+          <pre><code>sudo apt install -y docker.io docker-compose-v2
+sudo usermod -aG docker $USER
+sudo apt install -y nvidia-container-toolkit
+sudo nvidia-ctk runtime configure --runtime=docker
+sudo systemctl restart docker</code></pre>
+          <p>Log out and back in for the group to apply. Until then <code>sg docker -c "..."</code> works. Verify <code>docker info</code> lists <code>nvidia</code> under Runtimes.</p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="n">06</div>
+        <div class="b">
+          <h3>Fetch the Autoware map</h3>
+          <p>
+            Separate from the Unity assets. The Unity package ships <code>lanelet2_map.osm</code>
+            for AWSIM's own traffic simulation, but Autoware also needs the point cloud for NDT
+            localization and a projector definition.
+          </p>
+          <pre><code>mkdir -p ~/autoware_data/maps &amp;&amp; cd ~/autoware_data/maps
+curl -fL -O https://github.com/autowarefoundation/AWSIM/releases/download/v2.0.0/Shinjuku-Map.zip
+unzip Shinjuku-Map.zip</code></pre>
+          <p>Yields <code>pointcloud_map.pcd</code> (215 MB), <code>lanelet2_map.osm</code> (11 MB), <code>map_projector_info.yaml</code>. Without the <code>.pcd</code>, Autoware launches but never localizes.</p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="n">07</div>
+        <div class="b">
+          <h3>Pull Autoware and launch the bridge</h3>
+          <pre><code>docker pull ghcr.io/autowarefoundation/autoware:latest-humble-runtime-cuda
+xhost +local:docker
+cd autoware/docker/examples/demos/awsim
+docker compose run --rm awsim</code></pre>
+          <p>Edit the compose <code>image:</code> line first — the shipped default doesn't exist (Issue 08). AWSIM must already be in Play so it's publishing sensor data.</p>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <section>
+    <h2>Failures and fixes</h2>
+    <p>In the order they were hit. Issue 07 was by far the most expensive; Issue 09 is a genuine upstream AWSIM bug.</p>
+
+    <div class="issue">
+      <div class="head"><span class="tag">01 · DDS</span><span class="title">27,429 NullReferenceExceptions from a username in the docs</span></div>
+      <div class="rows">
+        <div class="row symptom"><div class="lbl">Symptom</div><div class="c">
+          <p>The console floods with identical exceptions from traffic lights and the traffic simulator, every frame.</p>
+          <div class="err">NullReferenceException
+  at Awsim.Entity.TrafficLight.OnUpdate ()
+  at Awsim.Usecase.TrafficSimulation.TrafficSimulator.OnFixedUpdate ()</div>
+        </div></div>
+        <div class="row cause"><div class="lbl">Cause</div><div class="c">
+          <p>
+            Those are downstream noise. The <em>first</em> exception in the log is a DDS failure:
+            <code>CYCLONEDDS_URI</code> pointed at <code>file:///home/user/cyclonedds.xml</code> — the
+            literal placeholder from the setup guide, copied verbatim into the Unity wrapper script.
+          </p>
+          <div class="err">can't open configuration file file:///home/user/cyclonedds.xml
+rmw_create_node: failed to create domain
+'rcl node's rmw handle is invalid, at ./src/rcl/node.c:415'</div>
+          <p>
+            That throws inside <code>AwsimRos2Node.Initialize()</code> at line 105 of the scene's
+            <code>Start()</code>, which <strong>aborts the rest of Start()</strong> — so
+            <code>_trafficSimulator.Initialize()</code> on line 127 never runs. Its collections stay
+            null while <code>Update()</code> keeps calling into them.
+          </p>
+        </div></div>
+        <div class="row fix"><div class="lbl">Fix</div><div class="c">
+          <p>Create the config and point the URI at your real home directory.</p>
+          <pre><code>cp ~/Code/awsim/cyclonedds_config.xml ~/cyclonedds.xml
+# then in the Unity wrapper script:
+export CYCLONEDDS_URI=file:///home/YOUR_USERNAME/cyclonedds.xml</code></pre>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="issue">
+      <div class="head"><span class="tag">02 · GPU</span><span class="title">Fatal error: failed to initialize unity graphics</span></div>
+      <div class="rows">
+        <div class="row symptom"><div class="lbl">Symptom</div><div class="c">
+          <p>Unity refuses to start with a graphics initialization dialog. <code>nvidia-smi</code> also fails.</p>
+          <div class="err">Failed to initialize NVML: Driver/library version mismatch</div>
+        </div></div>
+        <div class="row cause"><div class="lbl">Cause</div><div class="c">
+          <p>
+            An unattended apt upgrade replaced the NVIDIA userspace libraries while the
+            <em>running</em> kernel module stayed older. The new module had been built only for a
+            kernel that wasn't booted.
+          </p>
+        </div></div>
+        <div class="row fix"><div class="lbl">Fix</div><div class="c">
+          <p>Reboot <strong>into the kernel that has a matching module</strong>. Rebooting back into the old kernel does not help. This recurs after driver updates — check with:</p>
+          <pre><code>cat /proc/driver/nvidia/version                               # running module
+nvidia-smi --query-gpu=driver_version --format=csv,noheader   # userspace</code></pre>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="issue">
+      <div class="head"><span class="tag">03 · Editor</span><span class="title">Package import hangs the Editor at 100% CPU</span></div>
+      <div class="rows">
+        <div class="row symptom"><div class="lbl">Symptom</div><div class="c">
+          <p><em>Assets → Import Package → Custom Package…</em> extracts the archive, then pins one core forever with GTK assertions in the log.</p>
+          <div class="err">GLib-GObject-CRITICAL **: g_object_unref: assertion 'G_IS_OBJECT (object)' failed</div>
+        </div></div>
+        <div class="row cause"><div class="lbl">Cause</div><div class="c">
+          <p>Unity's native GTK file chooser and the import confirmation tree wedge on this desktop. Extraction completes; the dialog never does.</p>
+        </div></div>
+        <div class="row fix"><div class="lbl">Fix</div><div class="c">
+          <p>Use <code>-importPackage</code> in batchmode — it bypasses both dialogs. See setup step 04.</p>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="issue">
+      <div class="head"><span class="tag">04 · Editor</span><span class="title">Unity exits silently right after launch</span></div>
+      <div class="rows">
+        <div class="row symptom"><div class="lbl">Symptom</div><div class="c">
+          <p>The process starts, logs the project path, and quits within seconds. No dialog, no crash report.</p>
+          <div class="err">Successfully changed project path to: /home/…/awsim
+SDL leaked 2 allocations</div>
+        </div></div>
+        <div class="row cause"><div class="lbl">Cause</div><div class="c">
+          <p>A stale <code>Temp/UnityLockfile</code> left behind by a crash or <code>SIGKILL</code>. Unity thinks the project is already open elsewhere and exits.</p>
+        </div></div>
+        <div class="row fix"><div class="lbl">Fix</div><div class="c">
+          <p>Confirm no Editor process is running, then delete the lock.</p>
+          <pre><code>pgrep -f Unity.bin || rm -f ~/Code/awsim/Temp/UnityLockfile</code></pre>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="issue">
+      <div class="head"><span class="tag">05 · Network</span><span class="title">Editor stalls for minutes on Unity cloud services</span></div>
+      <div class="rows">
+        <div class="row symptom"><div class="lbl">Symptom</div><div class="c">
+          <p>Long unresponsive periods during startup.</p>
+          <div class="err">Curl error 28: Failed to connect to api.unity.com port 443 after 134183 ms</div>
+        </div></div>
+        <div class="row cause"><div class="lbl">Cause</div><div class="c">
+          <p>Unity's licensing and cloud endpoints are unreachable on this network, and each call burns its full timeout.</p>
+        </div></div>
+        <div class="row fix"><div class="lbl">Fix</div><div class="c">
+          <p>Make them fail instantly instead of hanging. The license token is cached, so offline use is unaffected.</p>
+          <pre><code>printf '127.0.0.1 api.unity.com\n127.0.0.1 core.cloud.unity3d.com\n' | sudo tee -a /etc/hosts</code></pre>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="issue">
+      <div class="head"><span class="tag">06 · System</span><span class="title">Zero swap, and repeated Mono crashes</span></div>
+      <div class="rows">
+        <div class="row symptom"><div class="lbl">Symptom</div><div class="c">
+          <p><code>free -h</code> reports <code>Swap: 0B</code>. Unity dies intermittently under memory pressure, leaving <code>mono_crash.mem.*.blob</code> files.</p>
+        </div></div>
+        <div class="row cause"><div class="lbl">Cause</div><div class="c">
+          <p>
+            <code>/etc/fstab</code> still referenced a swap partition by UUID from a previous disk.
+            The device no longer exists, so systemd silently skips it and the machine runs with no swap at all.
+          </p>
+        </div></div>
+        <div class="row fix"><div class="lbl">Fix</div><div class="c">
+          <pre><code>sudo fallocate -l 16G /swapfile &amp;&amp; sudo chmod 600 /swapfile
+sudo mkswap /swapfile &amp;&amp; sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab</code></pre>
+          <p>Also raise the DDS receive buffer, which CycloneDDS asks for and the default is far below:</p>
+          <pre><code>echo 'net.core.rmem_max=2147483647' | sudo tee /etc/sysctl.d/60-cyclonedds.conf</code></pre>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="issue">
+      <div class="head"><span class="tag">07 · Rendering</span><span class="title">HDRP renders nothing — the whole Editor is black</span></div>
+      <div class="rows">
+        <div class="row symptom"><div class="lbl">Symptom</div><div class="c">
+          <p>
+            The Editor loads with zero errors and responds to commands, but the window paints black.
+            So does <code>ScreenCapture</code>, and so does any other Editor window — even plain
+            IMGUI ones like the HDRP Wizard.
+          </p>
+        </div></div>
+        <div class="row cause"><div class="lbl">Cause</div><div class="c">
+          <p>
+            AWSIM's HDRP pipeline fails to initialize on this hardware/desktop combination, and takes
+            the whole graphics device down with it. It is <em>not</em> a driver, API, or desktop fault:
+          </p>
+          <ul>
+            <li><code>vkcube</code> renders — Vulkan presentation works system-wide</li>
+            <li>A <strong>blank Unity project renders fine on Vulkan</strong>, same machine, same driver</li>
+            <li>Only the HDRP project is black</li>
+          </ul>
+          <p>
+            Clearing <code>Library/ShaderCache</code> restores rendering for exactly one session,
+            then it returns — a usable stopgap, not a cure.
+          </p>
+        </div></div>
+        <div class="row fix"><div class="lbl">Fix</div><div class="c">
+          <p>Switch the project to URP, which AWSIM already ships assets and a scene for.</p>
+          <pre><code># Unity closed. In ProjectSettings/GraphicsSettings.asset, set
+# m_CustomRenderPipeline to the GUID of Assets/Awsim/Graphics/URP/DefaultUrpAsset.asset
+#   URP  b5c19e0abaf712b49811e2cef23789eb
+#   HDRP 3e47e2e9bec2b3d4fb8498d6bbbbd4d6
+rm -rf Library/ShaderCache          # HDRP shaders are now irrelevant</code></pre>
+          <p>Then open <code>Assets/Awsim/Scenes/AutowareSimulationURPDemo.unity</code>. Do not open the HDRP scene under URP — its materials render magenta.</p>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="issue">
+      <div class="head"><span class="tag">08 · Autoware</span><span class="title">The AWSIM demo compose file points at an image that doesn't exist</span></div>
+      <div class="rows">
+        <div class="row symptom"><div class="lbl">Symptom</div><div class="c">
+          <p><code>docker compose run</code> fails to pull.</p>
+          <div class="err">image: ghcr.io/autowarefoundation/autoware:universe-cuda-jazzy</div>
+        </div></div>
+        <div class="row cause"><div class="lbl">Cause</div><div class="c">
+          <p>
+            Two problems in one line. That tag is not published on GHCR — the registry uses a different
+            naming scheme entirely. And it targets <strong>Jazzy</strong>, while AWSIM's Ros2ForUnity is
+            a standalone <strong>Humble</strong> build. Mismatched distros produce confusing partial
+            failures on the DDS graph rather than a clean error.
+          </p>
+        </div></div>
+        <div class="row fix"><div class="lbl">Fix</div><div class="c">
+          <p>Use a published Humble tag. Verify against the registry rather than trusting the file:</p>
+          <pre><code>image: ghcr.io/autowarefoundation/autoware:latest-humble-runtime-cuda</code></pre>
+          <p>4.6 GB download, ~14.7 GB on disk. Keep <code>network_mode: host</code> — it's how the container joins the ROS 2 graph.</p>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="issue">
+      <div class="head"><span class="tag">09 · Kinematics</span><span class="title">Ego yaw rate is garbage: 251 rad/s while parked</span></div>
+      <div class="rows">
+        <div class="row symptom"><div class="lbl">Symptom</div><div class="c">
+          <p>
+            <code>/vehicle/status/velocity_status</code> reports an impossible <code>heading_rate</code>
+            — 612 rad/s while driving, a constant 251 rad/s while parked. Found while verifying the
+            ROS 2 link for the V2X testbed.
+          </p>
+          <div class="err">longitudinal_velocity: 8.07
+heading_rate: 612.4117431640625</div>
+        </div></div>
+        <div class="row cause"><div class="lbl">Cause</div><div class="c">
+          <p>Two independent upstream bugs (files unmodified from AWSIM v2.0.1):</p>
+          <ul>
+            <li>
+              <strong>Magnitude.</strong> In <code>AccelVehicle.cs</code>, <code>_lastRotation</code> is
+              initialised to <code>new Quaternion()</code> and never assigned again. The "rate" was the
+              vehicle's <em>absolute</em> heading divided by the 0.01 s step: a yaw of ~144° gives
+              2.51 rad ÷ 0.01 s = 251 rad/s, exactly as measured. Even with the update added, subtracting
+              Euler angles spikes whenever heading crosses 0°/360°.
+            </li>
+            <li>
+              <strong>Sign.</strong> <code>AccelVehicleReportRos2Publisher</code> converted the vector
+              with <code>UnityToRos2Position</code>. Angular velocity is an axial vector: going from
+              left-handed Unity to right-handed ROS flips its sign, which
+              <code>UnityToRos2AngularVelocity</code> does. Left turns would have read as right turns.
+            </li>
+          </ul>
+        </div></div>
+        <div class="row fix"><div class="lbl">Fix</div><div class="c">
+          <p>Compute the rate from the frame-to-frame quaternion delta (shortest path), keep <code>_lastRotation</code> current, and use the angular-velocity conversion:</p>
+          <pre><code>// AccelVehicle.Initialize()
+_lastRotation = _transform.rotation;
+
+// AccelVehicle.OnFixedUpdate()
+var deltaRotation = currentRotation * Quaternion.Inverse(_lastRotation);
+if (deltaRotation.w &lt; 0f)            // q and -q are the same rotation
+    deltaRotation = new Quaternion(-deltaRotation.x, -deltaRotation.y, -deltaRotation.z, -deltaRotation.w);
+deltaRotation.ToAngleAxis(out var deg, out var axis);
+AngularVelocity = axis * (deg * Mathf.Deg2Rad / Time.deltaTime);
+_lastRotation = currentRotation;
+
+// AccelVehicleReportRos2Publisher
+var rosAngularVelocity = Ros2Utility.UnityToRos2AngularVelocity(_vehicle.AngularVelocity);</code></pre>
+          <p>
+            <strong>Verified against geometry</strong>, not just plausibility: yaw rate derived from
+            successive GNSS map positions (<code>atan2(dy, dx)</code>, no angular conversions involved)
+            agrees in sign on <strong>100% of 12 turns</strong>, mean error 0.040 rad/s; range is now
+            −0.92 … +0.01 rad/s. Check script: <code>cav-v2x/tools/check_yaw_rate.py</code>.
+          </p>
+          <p>
+            <strong>Not a bug:</strong> the raw IMU z reads opposite to the vehicle's yaw rate. That is
+            correct — the sensor kit mounts <code>tamagawa/imu_link</code> at roll = π, yaw = π, i.e.
+            <code>diag(−1, 1, −1)</code>, so z<sub>base</sub> = −z<sub>imu</sub>; Autoware undoes it via TF.
+            <strong>Latent, not patched:</strong> <code>QuaternionD.ToAngleAxis</code> uses <code>asin</code>
+            where it means <code>sin</code>, which goes NaN on a quaternion sign flip — the reason for the
+            "Temporarily avoid NaN values" workaround in <code>ImuSensor</code>. Effect is an occasional zeroed sample.
+          </p>
+        </div></div>
+      </div>
+    </div>
+
+  </section>
+
+  <section>
+    <h2>Two habits that would have saved hours</h2>
+    <div class="note">
+      <p>
+        <strong>Read the first exception, not the loudest one.</strong> A flood of 27,429 identical
+        NullReferenceExceptions was entirely downstream of a single DDS failure logged seconds earlier.
+        Scroll to the top of the log.
+      </p>
+    </div>
+    <div class="note">
+      <p>
+        <strong>Let shader compilation finish before concluding anything.</strong> A cold HDRP compile on
+        a scene this size takes tens of minutes at 400% CPU, and the viewport is black until it completes.
+        Repeatedly killing and relaunching resets that work — several apparent "failures" were just
+        interrupted compiles. High CPU with an advancing log is progress, not a hang.
+      </p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Verifying a good state</h2>
+    <pre><code># Driver consistent
+nvidia-smi --query-gpu=driver_version,memory.used --format=csv,noheader
+
+# Swap present
+swapon --show
+
+# ROS 2 env reaching Unity (from the running Editor process)
+tr '\0' '\n' &lt; /proc/$(pgrep -f Unity.bin)/environ | grep -E 'CYCLONEDDS|RMW_'
+
+# Map complete
+ls ~/autoware_data/maps/Shinjuku-Map/map
+# expect: lanelet2_map.osm  map_projector_info.yaml  pointcloud_map.pcd
+
+# Docker sees the GPU
+docker info | grep -A1 Runtimes
+
+# Ego yaw rate sane (AWSIM in Play, ego driving)
+~/Code/cav-v2x/dev.sh python3 tools/check_yaw_rate.py --seconds 75</code></pre>
+    <p>In the Editor, a healthy scene reports <strong>0 errors</strong> and logs <code>ROS2 version: humble … RMW: rmw_cyclonedds_cpp</code> plus <code>RGL Version: 0.18.0</code> on entering Play.</p>
+  </section>
+
+  <footer>
+    Recorded while bringing up AWSIM v2.0.1 with the Shinjuku map on Ubuntu 22.04.
+    Under URP, AWSIM's vehicle-light code sets <code>_EmissiveColor</code> material properties that
+    don't exist on URP shaders — HDRP-only, cosmetic, safe to collapse in the Console.
+  </footer>
+
+</div>

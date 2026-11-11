@@ -1,0 +1,15 @@
+# colcon outputs
+/build/
+/install/
+/log/
+
+# container home (ROS logs, caches) created by dev.sh
+/.home/
+
+# recorded runs
+*.db3
+*.mcap
+/bags/
+
+__pycache__/
+*.pyc

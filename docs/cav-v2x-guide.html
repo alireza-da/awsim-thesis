@@ -1,0 +1,308 @@
+<title>AWSIM V2X Testbed</title>
+<!-- Living build guide for the CAV V2X environment. Source of truth: this file
+     (cav-v2x/docs). Published to https://claude.ai/artifact/MuMTatoVkCVj9EXSKFJ2No
+     Republish to the same URL after every step. -->
+<style>
+  :root {
+    --ground:#F2F4F3; --surface:#FFFFFF; --sunk:#E6EAE8; --line:#C8D1CD; --line-soft:#DCE3E0;
+    --text:#111A17; --text-dim:#45554F; --text-faint:#6A7B75;
+    --accent:#2E6B4F; --accent-soft:#DDEDE5;
+    --done:#1F6B45; --done-soft:#DDEDE3; --wip:#8A5A12; --wip-soft:#F5E9D3; --todo:#5F6F78; --todo-soft:#E4E9EC;
+    --warn:#A8342B; --warn-soft:#F7E2E0;
+    --shadow:0 1px 2px rgba(17,26,23,.06),0 10px 26px -14px rgba(17,26,23,.22);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground:#0B110F; --surface:#131B18; --sunk:#0E1513; --line:#2A3833; --line-soft:#1F2B27;
+      --text:#E3ECE8; --text-dim:#A1B2AB; --text-faint:#7A8D86;
+      --accent:#6CC39A; --accent-soft:#16301F;
+      --done:#63BE8F; --done-soft:#142A1F; --wip:#E2B060; --wip-soft:#33270F; --todo:#93A3AB; --todo-soft:#1C2428;
+      --warn:#E4736A; --warn-soft:#331917;
+      --shadow:0 1px 2px rgba(0,0,0,.45),0 12px 32px -16px rgba(0,0,0,.8);
+    }
+  }
+  :root[data-theme="dark"] {
+    --ground:#0B110F; --surface:#131B18; --sunk:#0E1513; --line:#2A3833; --line-soft:#1F2B27;
+    --text:#E3ECE8; --text-dim:#A1B2AB; --text-faint:#7A8D86;
+    --accent:#6CC39A; --accent-soft:#16301F;
+    --done:#63BE8F; --done-soft:#142A1F; --wip:#E2B060; --wip-soft:#33270F; --todo:#93A3AB; --todo-soft:#1C2428;
+    --warn:#E4736A; --warn-soft:#331917;
+    --shadow:0 1px 2px rgba(0,0,0,.45),0 12px 32px -16px rgba(0,0,0,.8);
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--ground); color:var(--text);
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    font-size:16.5px; line-height:1.62; -webkit-font-smoothing:antialiased; }
+  .wrap { max-width:52rem; margin:0 auto; padding:clamp(1.8rem,5vw,4rem) clamp(1rem,4vw,2rem) 6rem;
+    display:flex; flex-direction:column; gap:3rem; }
+  header { display:flex; flex-direction:column; gap:.85rem; }
+  .eyebrow { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.72rem;
+    letter-spacing:.15em; text-transform:uppercase; color:var(--text-faint); }
+  h1 { margin:0; font-size:clamp(2rem,5.6vw,2.9rem); line-height:1.06; letter-spacing:-.03em; font-weight:680; text-wrap:balance; }
+  .standfirst { margin:0; font-size:1.08rem; color:var(--text-dim); max-width:42rem; text-wrap:pretty; }
+  section { display:flex; flex-direction:column; gap:1rem; }
+  h2 { margin:0; font-size:1.38rem; letter-spacing:-.018em; font-weight:660; text-wrap:balance;
+    padding-bottom:.5rem; border-bottom:2px solid var(--line-soft); }
+  h3 { margin:.4rem 0 0; font-size:1rem; font-weight:650; }
+  p { margin:0; text-wrap:pretty; }
+  a { color:var(--accent); text-underline-offset:2px; }
+  a:focus-visible { outline:2px solid var(--accent); outline-offset:3px; border-radius:3px; }
+  code { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.87em; background:var(--sunk);
+    border:1px solid var(--line-soft); border-radius:4px; padding:.07em .33em; word-break:break-word; }
+  pre { margin:0; background:var(--sunk); border:1px solid var(--line-soft); border-radius:8px; padding:.9rem 1.05rem;
+    overflow-x:auto; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.84rem; line-height:1.58; }
+  pre code { background:none; border:0; padding:0; font-size:inherit; }
+  ul { margin:0; padding-left:1.15rem; display:flex; flex-direction:column; gap:.35rem; }
+  li::marker { color:var(--text-faint); }
+  .tablewrap { overflow-x:auto; border:1px solid var(--line); border-radius:9px; background:var(--surface); }
+  table { border-collapse:collapse; width:100%; font-size:.89rem; }
+  th, td { text-align:left; padding:.6rem .85rem; border-bottom:1px solid var(--line-soft); vertical-align:top; }
+  thead th { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.69rem; letter-spacing:.12em;
+    text-transform:uppercase; color:var(--text-faint); font-weight:700; background:var(--sunk); }
+  tbody tr:last-child td { border-bottom:0; }
+  td.k { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.83rem; white-space:nowrap; }
+  .pill { display:inline-block; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.66rem;
+    letter-spacing:.1em; text-transform:uppercase; font-weight:700; padding:.14rem .45rem; border-radius:4px; white-space:nowrap; }
+  .pill.done { background:var(--done-soft); color:var(--done); }
+  .pill.wip  { background:var(--wip-soft);  color:var(--wip); }
+  .pill.todo { background:var(--todo-soft); color:var(--todo); }
+  .step { background:var(--surface); border:1px solid var(--line); border-radius:10px; box-shadow:var(--shadow);
+    overflow:hidden; display:flex; flex-direction:column; }
+  .step > .head { padding:.9rem 1.15rem; border-bottom:1px solid var(--line-soft); display:flex; align-items:baseline;
+    gap:.75rem; flex-wrap:wrap; }
+  .step .num { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-weight:700; color:var(--accent); }
+  .step .title { font-weight:650; font-size:1.05rem; }
+  .step .body { padding:1rem 1.15rem; display:flex; flex-direction:column; gap:.8rem; }
+  .note { border-left:3px solid var(--accent); background:var(--accent-soft); padding:.8rem 1rem; border-radius:0 8px 8px 0; font-size:.93rem; }
+  .note.warn { border-left-color:var(--warn); background:var(--warn-soft); }
+  footer { border-top:1px solid var(--line-soft); padding-top:1rem; font-size:.85rem; color:var(--text-faint); text-wrap:pretty; }
+</style>
+
+<div class="wrap">
+
+  <header>
+    <div class="eyebrow">AWSIM v2.0.1 · ROS 2 Humble · living build guide</div>
+    <h1>Building a connected-vehicle V2X testbed on AWSIM</h1>
+    <p class="standfirst">
+      Step-by-step record of turning a single-vehicle AWSIM install into an environment where
+      vehicles share status and intent over a simulated V2X channel — including Byzantine
+      senders — for evaluating trust-weighted conflict analysis. Updated as each step lands.
+    </p>
+  </header>
+
+  <section>
+    <h2>Progress</h2>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Step</th><th>What</th><th>State</th></tr></thead>
+        <tbody>
+          <tr><td class="k">0</td><td>ROS 2 environment that sees AWSIM's DDS graph</td><td><span class="pill done">Done</span></td></tr>
+          <tr><td class="k">1</td><td>Ground-truth state for every actor, published from Unity</td><td><span class="pill done">Done</span></td></tr>
+          <tr><td class="k">2</td><td>V2X message package, OBU emulator, channel emulator, recorder</td><td><span class="pill todo">Planned</span></td></tr>
+          <tr><td class="k">3</td><td>Honest two-vehicle baseline; numeric check of Wang's conflict charts</td><td><span class="pill todo">Planned</span></td></tr>
+          <tr><td class="k">4</td><td>Attack injector (VeReMi set + conflicting intent), ground-truth labels</td><td><span class="pill todo">Planned</span></td></tr>
+          <tr><td class="k">5</td><td>Trust module, adaptive charts, comparison against a plausibility baseline</td><td><span class="pill todo">Planned</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Architecture</h2>
+    <pre><code>AWSIM (Unity, URP)
+ ├─ Ego Lexus ──sensors──► Autoware (Docker)                          [later]
+ └─ ActorStatePublisher → /awsim/ground_truth/actors   (TrackedObjects, map frame, sim time)
+
+Python V2X layer (ROS 2 Humble, run via ./dev.sh)
+ ├─ OBU emulator      per actor: ground truth → Status + Intent messages
+ ├─ Attack injector   per-actor profile; logs ground truth separately
+ ├─ Channel emulator  range, delay, loss, rate → /v2x/rx/&lt;receiver&gt;
+ ├─ Ego application   trust → Wang conflict charts → decision → /control/command/*
+ └─ Recorder          rosbag of everything</code></pre>
+
+    <h3>Decisions and why</h3>
+    <ul>
+      <li><strong>One ego plus V2X-emitting NPCs, not several Autoware instances.</strong> Wang's remote vehicle may be human-driven, so it needs to <em>emit</em> messages, not be autonomous. Byzantine senders must send precisely-wrong messages, which is a property of the publisher. And 15 GiB RAM fits AWSIM plus one Autoware, not two. <a href="https://arxiv.org/html/2601.16336">DMAVA</a> (2026) shows full multi-Autoware AWSIM is possible but needs one complete stack per vehicle.</li>
+      <li><strong>Custom messages only on the Python side.</strong> ROS2ForUnity needs generated C# assemblies plus native type-support libraries for every custom message; Python needs an ordinary colcon build. Unity therefore publishes with message types it already ships.</li>
+      <li><strong>The channel is per receiver.</strong> A plain ROS topic is perfect broadcast — every subscriber gets every message instantly. That cannot model loss, delay, or sending <em>different</em> intents to different neighbours, which is one of the thesis's attacks.</li>
+      <li><strong>The ego can be driven without new Unity code.</strong> AWSIM's stock <code>AccelVehicleRos2Input</code> already subscribes to <code>/control/command/control_cmd</code>; the Python decision app publishes there, the same contract Autoware uses.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Landscape surveyed</h2>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Project</th><th>What it offers</th><th>Use here</th></tr></thead>
+        <tbody>
+          <tr><td><a href="https://github.com/tlab-wide/AutowareV2X">AutowareV2X</a></td><td>Autoware add-on on the Vanetza ETSI stack; CAM, CPM, DENM ↔ ROS 2; ~30 ms CPM latency in field tests.</td><td>Reference design. Built for real radios; no AWSIM integration found.</td></tr>
+          <tr><td><a href="https://index.ros.org/p/etsi_its_msgs_utils">etsi_its_messages</a></td><td>ROS 2 Humble packages for CAM, CPM, DENM, draft MCM; apt-installable.</td><td>Option for standards-grounded status messages. No standard carries Wang's intent bounds.</td></tr>
+          <tr><td><a href="https://core.ac.uk/works/160772546">ms-van3t</a> / <a href="https://arxiv.org/html/2505.14184v1">VaN3Twin</a></td><td>ns-3 V2X stack; 802.11p, LTE-V2X, NR-V2X; ray-traced channel; CARLA/SUMO co-sim.</td><td>Too heavy; no ROS 2 / AWSIM bridge. Related work.</td></tr>
+          <tr><td><a href="https://veremi-dataset.github.io/veremi-extension">VeReMi Extension</a> / <a href="https://veremi-dataset.github.io/veremi-nextgen">NextGen</a></td><td>Standard misbehaviour attack taxonomy: position, speed, replay, Sybil, DoS; NextGen adds feigned braking and more.</td><td>Adopt attack definitions for comparability.</td></tr>
+          <tr><td><a href="https://hal.archives-ouvertes.fr/hal-02527873">F2MD</a></td><td>Reference misbehaviour detectors (plausibility checks) on Veins.</td><td>Baseline to compare the trust module against.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Steps</h2>
+
+    <div class="step">
+      <div class="head"><span class="num">00</span><span class="title">ROS 2 environment that sees AWSIM</span><span class="pill done">Done</span></div>
+      <div class="body">
+        <p>
+          No host ROS install. The Autoware image already pulled for the bring-up ships ROS 2
+          Humble, <code>rclpy</code>, CycloneDDS, <code>colcon</code>/<code>cmake</code>/<code>g++</code>,
+          and the Autoware message packages — everything needed to run and build Python nodes.
+          Avoiding a host install also honours AWSIM's warning never to have ROS sourced in the
+          shell that launches Unity.
+        </p>
+        <p>Research code lives in its own git repo, <code>~/Code/cav-v2x</code>. Its launcher runs any command on AWSIM's DDS domain:</p>
+        <pre><code>cd ~/Code/cav-v2x
+./dev.sh                         # interactive ROS 2 shell
+./dev.sh ros2 topic list         # one-off command</code></pre>
+        <p><code>dev.sh</code> runs the Autoware image with <code>--network host --ipc host</code>, the same <code>~/cyclonedds.xml</code> and <code>RMW_IMPLEMENTATION</code> Unity uses, as the host user (so build outputs stay user-owned), with the repo mounted at <code>/ws</code>. It sources <code>/ws/install/setup.bash</code> automatically once the workspace is built.</p>
+        <h3>Verified</h3>
+        <ul>
+          <li>26 topics visible from the container while AWSIM is in Play.</li>
+          <li><code>/clock</code> at ~99 Hz, <code>/vehicle/status/velocity_status</code> at ~30 Hz — live data across the Unity ↔ container boundary.</li>
+          <li><code>/control/command/control_cmd</code> is subscribed by AWSIM — the ego's ROS control entry point exists.</li>
+          <li><strong>No actor or ground-truth topic exists</strong> — AWSIM publishes only the ego's own sensors and status, so step 1 is required.</li>
+        </ul>
+        <div class="note">
+          <p>CycloneDDS logs a deprecation for <code>MinimumSocketReceiveBufferSize</code> in <code>~/cyclonedds.xml</code> (now <code>SocketReceiveBufferSize min="…"</code>). Harmless.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="head"><span class="num">01</span><span class="title">Ground-truth state for every actor</span><span class="pill done">Done</span></div>
+      <div class="body">
+        <p>A Unity component publishing the pose, velocity, acceleration and yaw rate of the ego and every NPC, at simulation time, in Autoware's <code>map</code> frame.</p>
+
+        <h3>What was added</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>File</th><th>Role</th></tr></thead>
+            <tbody>
+              <tr><td class="k">Assets/CavV2X/Runtime/ActorStatePublisher.cs</td><td>The publisher. Self-driving <code>MonoBehaviour</code>; no change to AWSIM's scene class.</td></tr>
+              <tr><td class="k">Assets/CavV2X/Editor/CavV2XSetup.cs</td><td>Menu <em>AWSIM → CAV V2X → Add / Remove Actor State Publisher</em>; saves the scene.</td></tr>
+              <tr><td class="k">cav-v2x/tools/check_actors.py</td><td>Validation against AWSIM's independent outputs (below).</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <pre><code># in the Editor, edit mode, URP scene open:
+AWSIM → CAV V2X → Add Actor State Publisher      # adds GameObject "CavV2X", saves scene
+
+# then Play, and from the repo:
+./dev.sh ros2 topic hz /awsim/ground_truth/actors
+./dev.sh python3 tools/check_actors.py --seconds 40</code></pre>
+
+        <h3>Message layout</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Field</th><th>Content</th></tr></thead>
+            <tbody>
+              <tr><td class="k">header</td><td><code>frame_id: map</code>; stamp from AWSIM's simulation clock at the sampling step.</td></tr>
+              <tr><td class="k">object_id</td><td>Byte 0 = kind (1 ego, 2 NPC); bytes 12–15 = id, big-endian uint32; rest zero. Ego id is 0; NPC ids are AWSIM's monotonic spawn counter (not reset when traffic restarts).</td></tr>
+              <tr><td class="k">pose</td><td>Centre of the actor's bounding box (Autoware object convention) — <em>not</em> the ego's base_link at the rear axle.</td></tr>
+              <tr><td class="k">twist, accel</td><td>Body frame (x forward, y left, z up). Angular part converted with the handedness flip.</td></tr>
+              <tr><td class="k">shape</td><td>Bounding box from the actor's meshes. Ego: 4.89 × 2.19 × 2.12 m — length exact; width and height include mirrors and the roof sensor rack.</td></tr>
+              <tr><td class="k">classification</td><td>CAR / TRUCK / BUS from the prefab name.</td></tr>
+              <tr><td class="k">rate</td><td>20 Hz (configurable); state sampled every 100 Hz physics step for the derivatives.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Validation — 13/13 checks, 40 s run</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Check</th><th>Result</th><th>Kind of evidence</th></tr></thead>
+            <tbody>
+              <tr><td>Publish rate</td><td>20.00 Hz</td><td>Direct</td></tr>
+              <tr><td>Ego speed vs <code>velocity_status</code></td><td>mean |Δ| 0.001 m/s, 800 pairs</td><td><strong>Independent</strong> — AWSIM uses Rigidbody velocity, this uses position differences</td></tr>
+              <tr><td>Ego position vs GNSS</td><td>max 0.93 m</td><td><strong>Independent</strong> — residual is box centre vs antenna</td></tr>
+              <tr><td>Ego yaw rate vs <code>heading_rate</code></td><td>mean |Δ| 0.0000 rad/s</td><td>Consistency only — same quaternion-delta method as the Issue 09 fix, whose independent geometric check passed separately</td></tr>
+              <tr><td>Identity</td><td>13 NPC ids, 0 duplicates per frame</td><td>Direct</td></tr>
+              <tr><td>NPC speed</td><td>max 16.7 m/s</td><td>Plausibility</td></tr>
+              <tr><td>NPC acceleration</td><td>p50 0.07 · p95 3.09 · p99 4.51 · max 20.06 m/s²</td><td>Plausibility vs AWSIM's NPC model</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Problems hit while building it</h3>
+        <ul>
+          <li><strong>Publish rate came out at 16.7 Hz, not 20.</strong> Fixed steps are a float 0.01 s (<code>0.0099999998</code>); scheduling the next publish as <code>now + 0.05</code> landed just past five steps, so it waited for a sixth (60 ms). Fix: schedule from the previous deadline with a half-step tolerance. The first validation only passed because its rate bound was too loose — it is now ±5%.</li>
+          <li><strong><code>UUID.Uuid</code> is read-only</strong> (<code>error CS0200</code>). ROS2ForUnity preallocates fixed-size arrays (UUID bytes, 36-element covariances) in the generated constructor and owns them; write into the existing buffer instead of assigning a new array.</li>
+        </ul>
+
+        <div class="note warn">
+          <p>
+            <strong>Design constraint for the trust module.</strong> AWSIM's NPC model allows
+            <code>AbsoluteDeceleration = 20 m/s²</code> (emergency stop), and the run measured a 20.06 m/s²
+            peak. <strong>1.4% of honest NPC samples exceed Wang's 4 m/s² bound</strong> (Table I). A
+            plausibility check that uses the paper's limits as physical limits would flag honest emergency
+            stops as attacks. Either calibrate bounds to the simulator's actual model, or treat the paper's
+            bounds as nominal-driving envelopes and handle emergencies explicitly.
+          </p>
+        </div>
+
+        <h3>Message type: <code>autoware_perception_msgs/TrackedObjects</code></h3>
+        <p>
+          Chosen because it is already fully supported by AWSIM's ROS2ForUnity build — the C#
+          assembly <em>and</em> the Linux native shims for <code>tracked_objects</code>,
+          <code>tracked_object</code>, <code>tracked_object_kinematics</code>, <code>shape</code>,
+          <code>object_classification</code> and <code>unique_identifier_msgs/uuid</code> are present
+          in <code>Assets/Ros2ForUnity/Plugins/Linux/x86_64/</code>. Each object carries a UUID, pose,
+          twist, acceleration, shape and class, and RViz can display it. Published under
+          <code>/awsim/ground_truth/actors</code>, deliberately outside Autoware's
+          <code>/perception/…</code> namespace so ground truth is never consumed as perception.
+        </p>
+
+        <h3>Conventions, from AWSIM's own code</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Concern</th><th>Rule</th><th>Source</th></tr></thead>
+            <tbody>
+              <tr><td>Map position</td><td><code>UnityToRos2Position(p) + MgrsPosition.Instance.Mgrs.Position</code></td><td><code>GnssSensor.cs</code></td></tr>
+              <tr><td>Angular vectors</td><td><code>UnityToRos2AngularVelocity</code> — sign flips with handedness</td><td><code>Ros2Utility.cs</code></td></tr>
+              <tr><td>NPC identity</td><td><code>TrafficSimNpcVehicle.Id</code> (uint, monotonic); despawn is <code>DestroyImmediate</code></td><td><code>NpcVehicleSpawner.cs</code></td></tr>
+              <tr><td>Timestamp</td><td><code>AwsimRos2Node</code> sim clock (scene uses Unity time source)</td><td><code>AwsimRos2Node.cs</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Sampling phase</h3>
+        <p>
+          Every actor is moved by the physics step: the ego by wheel forces, NPCs by
+          <code>Rigidbody.MovePosition/MoveRotation</code> in their fixed update. Physics integrates
+          after all <code>FixedUpdate</code> callbacks, so reading <strong><code>Rigidbody.position/rotation</code></strong>
+          in <code>FixedUpdate</code> gives every actor's state at one instant — the end of the
+          previous physics step. Read the Rigidbody, not the Transform: the ego's Rigidbody uses
+          extrapolation, so its Transform is a rendering estimate.
+        </p>
+        <p>
+          NPCs are moved kinematically, so their Rigidbody velocity is not meaningful. Velocity,
+          acceleration and yaw rate are therefore computed by <strong>one finite-difference method
+          for every actor</strong>, ego included — methodologically uniform ground truth.
+        </p>
+
+        <div class="note warn">
+          <p>
+            <strong>Found along the way:</strong> AWSIM's own ego yaw-rate output was broken — see
+            Issue 09 in the bring-up guide. Any V2X yaw-rate field, or a temporal-consistency trust
+            check, built on the stock value would have flagged the simulator itself as an attacker.
+          </p>
+        </div>
+      </div>
+    </div>
+
+  </section>
+
+  <footer>
+    Companion to “Bringing up AWSIM and Autoware on Linux”, which records every platform bug
+    patched along the way. Code: <code>~/Code/cav-v2x</code>; AWSIM: <code>~/Code/awsim</code>.
+  </footer>
+
+</div>
