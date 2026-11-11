@@ -353,6 +353,7 @@ namespace Awsim.Entity
         public void Initialize()
         {
             _transform = transform;
+            _lastRotation = _transform.rotation;
             _wheels = new Wheel[] { _frontAxle.LeftWheel, _frontAxle.RightWheel, _rearAxle.LeftWheel, _rearAxle.RightWheel };
             foreach (var wheel in _wheels)
                 wheel.Initialize();
@@ -396,8 +397,21 @@ namespace Awsim.Entity
             _lastVelocity = Velocity;
 
             // Angular velocity and angular acceleration.
+            // World-frame rate from the frame-to-frame rotation delta. Subtracting
+            // Euler angles is not usable here: they wrap at 0/360 degrees, so a
+            // heading crossing that line reads as a ~360 degree turn in one step.
             _lastAngularVelocity = AngularVelocity;
-            AngularVelocity = ((_transform.rotation.eulerAngles - _lastRotation.eulerAngles) / Time.deltaTime) * Mathf.Deg2Rad;
+            var currentRotation = _transform.rotation;
+            var deltaRotation = currentRotation * Quaternion.Inverse(_lastRotation);
+            // q and -q encode the same rotation; take the short way round so a
+            // sign flip between frames is not read as a near-full revolution.
+            if (deltaRotation.w < 0f)
+                deltaRotation = new Quaternion(-deltaRotation.x, -deltaRotation.y, -deltaRotation.z, -deltaRotation.w);
+            deltaRotation.ToAngleAxis(out var deltaAngleDeg, out var deltaAxis);
+            AngularVelocity = (deltaAngleDeg > 0f && !float.IsNaN(deltaAxis.x) && !float.IsInfinity(deltaAxis.x))
+                ? deltaAxis * (deltaAngleDeg * Mathf.Deg2Rad / Time.deltaTime)
+                : Vector3.zero;
+            _lastRotation = currentRotation;
             AngularAcceleration = ((AngularVelocity - _lastAngularVelocity) / Time.deltaTime);
 
             // --- Apply first order lag ---
