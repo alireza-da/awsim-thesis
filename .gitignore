@@ -72,3 +72,15 @@ crashlytics-build.properties
 # JetBrains
 /.idea/
 
+# Claude Code Unity bridge - local tooling (MCP bridge, route builder, recorder),
+# not part of AWSIM upstream. Listed after the *.meta negation above so the
+# sibling .meta is ignored too.
+/[Aa]ssets/ClaudeBridge/
+/[Aa]ssets/ClaudeBridge.meta
+
+# Mono crash dumps (10MB sparse files written on editor crashes)
+mono_crash.*.blob
+
+
+# Local handoff notes (not upstream AWSIM)
+/HANDOFF.md
