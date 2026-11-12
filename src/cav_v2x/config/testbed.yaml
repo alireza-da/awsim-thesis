@@ -4,6 +4,8 @@ obu_emulator:
     status_rate_hz: 10.0        # SAE J2735 BSM nominal rate
     intent_rate_hz: 1.0
     intent_horizon_s: 5.0
+    intent_accel_max: 3.5         # measured AWSIM NPC envelope (tools/intent_compliance.py):
+    intent_decel_max: 3.5         #   honest senders break 0.30% of 5 s intents at +-3.5
     include_ego: true
     seed: 0
 

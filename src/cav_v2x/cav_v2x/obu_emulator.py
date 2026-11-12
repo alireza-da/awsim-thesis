@@ -21,7 +21,7 @@ from builtin_interfaces.msg import Time
 from cav_v2x_msgs.msg import V2xIntent, V2xStatus, V2xTransmission
 
 from .actors import KIND_EGO, actor_from_tracked_object, split_station_id
-from .intent_policy import NominalEnvelopePolicy
+from .intent_policy import CALIBRATED_ACCELERATION, CALIBRATED_DECELERATION, NominalEnvelopePolicy
 
 V2X_QOS = QoSProfile(reliability=ReliabilityPolicy.RELIABLE, history=HistoryPolicy.KEEP_LAST, depth=100)
 
@@ -77,6 +77,8 @@ class ObuEmulator(Node):
             ("status_rate_hz", 10.0),
             ("intent_rate_hz", 1.0),
             ("intent_horizon_s", 5.0),
+            ("intent_accel_max", CALIBRATED_ACCELERATION),
+            ("intent_decel_max", CALIBRATED_DECELERATION),
             ("include_ego", True),
             ("seed", 0),
         ])
@@ -85,7 +87,9 @@ class ObuEmulator(Node):
         self._include_ego = cfg["include_ego"]
         self._status = Schedule(1.0 / cfg["status_rate_hz"], rng)
         self._intent = Schedule(1.0 / cfg["intent_rate_hz"], rng) if cfg["intent_rate_hz"] > 0 else None
-        self._policy = NominalEnvelopePolicy(horizon_s=cfg["intent_horizon_s"])
+        self._policy = NominalEnvelopePolicy(horizon_s=cfg["intent_horizon_s"],
+                                             accel_max=cfg["intent_accel_max"],
+                                             decel_max=cfg["intent_decel_max"])
         self._count = {}
         self._known = set()
 
@@ -93,7 +97,7 @@ class ObuEmulator(Node):
         self.create_subscription(TrackedObjects, cfg["actors_topic"], self._on_actors, qos_profile_sensor_data)
         self.get_logger().info(
             f"OBUs: status {cfg['status_rate_hz']} Hz, intent {cfg['intent_rate_hz']} Hz "
-            f"(horizon {cfg['intent_horizon_s']} s), ego {'included' if self._include_ego else 'excluded'}")
+            f"(horizon {cfg['intent_horizon_s']} s, accel -{cfg['intent_decel_max']}..+{cfg['intent_accel_max']}), ego {'included' if self._include_ego else 'excluded'}")
 
     def _next_count(self, sid: int, kind: int) -> int:
         key = (sid, kind)

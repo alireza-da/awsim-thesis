@@ -99,7 +99,7 @@
           <tr><td class="k">0</td><td>ROS 2 environment that sees AWSIM's DDS graph</td><td><span class="pill done">Done</span></td></tr>
           <tr><td class="k">1</td><td>Ground-truth state for every actor, published from Unity</td><td><span class="pill done">Done</span></td></tr>
           <tr><td class="k">2</td><td>V2X message package, OBU emulator, channel emulator, recorder</td><td><span class="pill done">Done</span></td></tr>
-          <tr><td class="k">3</td><td>Honest two-vehicle baseline; numeric check of Wang's conflict charts</td><td><span class="pill todo">Planned</span></td></tr>
+          <tr><td class="k">3</td><td>Honest two-vehicle baseline; numeric check of Wang's conflict charts</td><td><span class="pill done">Done</span></td></tr>
           <tr><td class="k">4</td><td>Attack injector (VeReMi set + conflicting intent), ground-truth labels</td><td><span class="pill todo">Planned</span></td></tr>
           <tr><td class="k">5</td><td>Trust module, adaptive charts, comparison against a plausibility baseline</td><td><span class="pill todo">Planned</span></td></tr>
         </tbody>
@@ -428,8 +428,163 @@ AWSIM → CAV V2X → Add Actor State Publisher      # adds GameObject "CavV2X",
             an honest sender <em>claims</em>; AWSIM's NPCs can still brake at up to 20 m/s² (step 1), so
             honest senders will occasionally violate their own intent. Step 3 measures how often, before
             any trust logic treats a violation as evidence of an attack.
+            <em>Step 3 measured it and recalibrated the envelope — see below.</em>
           </p>
         </div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="head"><span class="num">03</span><span class="title">Wang's conflict charts: implementation, numerical verification, honest baseline</span><span class="pill done">Done</span></div>
+      <div class="body">
+        <p>
+          Implements the conflict analysis of Wang et al. exactly, verifies it numerically against
+          direct simulation of the paper's model, then measures how honest AWSIM traffic behaves
+          relative to it. Wang's model has two vehicles on 1-D paths approaching a fixed conflict
+          zone: <em>r</em> is the distance to the zone, <em>s</em> = zone length + vehicle length.
+          Merge ahead (P): the ego has cleared the zone when the remote reaches it. Merge behind
+          (Q): the remote has cleared it before the ego enters. Each splits into green (guaranteed
+          whatever the remote does), yellow (depends on the remote) and red (impossible).
+        </p>
+
+        <h3>What was added</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>File</th><th>Role</th></tr></thead>
+            <tbody>
+              <tr><td class="k">cav_v2x/conflict.py</td><td>Appendix B boundaries p₁, p₂, q₁, q₂, the sets (14)–(19), unified chart colours, decision rule (23), Theorem 1 range, intent-restricted charts (24)–(29). Built from two kinematic primitives (time to cover a distance, distance in a time, both with speed saturation) that reproduce (50)–(53) and (56)–(59).</td></tr>
+              <tr><td class="k">test/test_conflict.py</td><td>11 tests: agreement with a literal transcription of Appendix B, boundary orderings, the paper's own numbers, Theorems 1–2, Corollary 1, decision rule, extensions.</td></tr>
+              <tr><td class="k">tools/verify_wang.py</td><td>Numerical verification by direct simulation of model (1)–(2); reproduces Fig. 3 and Fig. 6.</td></tr>
+              <tr><td class="k">tools/intent_compliance.py</td><td>Offline: honest senders' intents vs what they actually did; envelope calibration sweep.</td></tr>
+              <tr><td class="k">cav_v2x/lanemap.py</td><td>Lanelet2 map in the AWSIM frame: lane matching, path tracking, conflict zones between two paths.</td></tr>
+              <tr><td class="k">tools/conflict_baseline.py</td><td>Wang's charts on every pair of real AWSIM vehicles, with predictions checked against outcomes.</td></tr>
+              <tr><td class="k">tools/traffic_health.py</td><td>Per-minute moving / stuck NPC counts of a bag: detects AWSIM traffic deadlock.</td></tr>
+              <tr><td class="k">config/testbed.yaml</td><td>Honest intent envelope recalibrated to ±3.5 m/s² (<code>intent_accel_max</code>, <code>intent_decel_max</code>).</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Extensions beyond the paper (needed for real traffic)</h3>
+        <ul>
+          <li><strong>Remote may stop</strong> (v<sub>min,1</sub> = 0). The paper requires v<sub>min,1</sub> &gt; 0, which holds on a highway. With braking to standstill, the remote may never arrive: t<sub>p2</sub> = ∞ so p₂ = ∞ (merge ahead is never certainly impossible), and q₁ becomes the ego's braking distance (merging behind means being able to stop).</li>
+          <li><strong>Speed outside the remote's limits</strong> (real data): the saturation applies, so a remote below v<sub>min,1</sub> cannot brake further.</li>
+          <li><strong>Per-vehicle zone length.</strong> At a real crossing each path crosses the zone over a different length, and vehicles differ in length: s₁ = L₁ + l₁, s₂ = L₂ + l₂. With s₁ = s₂ this is exactly the paper.</li>
+          <li><strong>Remote already through</strong> (r₁ &lt; −s₁): outside the paper's state space; classified as resolved, ego behind.</li>
+        </ul>
+
+        <h3>Numerical verification — 11/11 checks, Table I parameters</h3>
+        <p>
+          The unit tests compare against the paper's own algebra. The stronger check simulates model
+          (1)–(2) directly, with saturation, and evaluates propositions P and Q on the trajectories.
+          No closed form is involved. Half the sampled states are placed 0.1–1 m either side of a
+          boundary, where a wrong formula would show.
+        </p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Check</th><th>Result</th></tr></thead>
+            <tbody>
+              <tr><td>P<sub>g</sub> ⇔ P under (a<sub>max,1</sub>, a<sub>max,2</sub>); not P<sub>r</sub> ⇔ P under (a<sub>min,1</sub>, a<sub>max,2</sub>); same two for Q</td><td>0 disagreements, 4000 states</td></tr>
+              <tr><td>"For all u₁": random piecewise-constant input histories (994 states × 16)</td><td>0 counterexamples in 28,400 trials</td></tr>
+              <tr><td>Theorem 1 range, found by search vs closed form</td><td>123.74 m vs 123.74 m (paper: 124 m)</td></tr>
+              <tr><td>Fig. 3(b) overlap of q₁, q₂ for v₂ ≤ −t<sub>q2</sub>a<sub>min,2</sub></td><td>19.7 m/s (figure: ≈20)</td></tr>
+              <tr><td>Theorem 2: intent shrinks yellow (Fig. 6 intent)</td><td>7.7% → 3.4% of the (v₂, r₂) chart; 2.3% → 1.1% of the (r₁, r₂) chart</td></tr>
+              <tr><td>Corollary 1: deterministic intent leaves no yellow</td><td>holds (unit test)</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          <strong>The check was shown to be able to fail.</strong> Shifting p₁ and q₁ by 1 m in the wrong
+          direction produced 135–220 disagreements per check; a 0.3 m shift was still caught. Uniform
+          sampling alone caught the 1 m error only 4–5 times, which is why half the samples straddle
+          boundaries.
+        </p>
+        <figure>
+          <img src="figures/wang_charts.png" alt="Unified conflict charts recomputed from Table I, status only and with intent" style="width:100%;border-radius:8px;border:1px solid var(--line-soft)">
+          <figcaption style="font-size:.85rem;color:var(--text-faint)">Fig. 3(c)(f) and Fig. 6(c)(f) recomputed from Table I. They match the paper's panels within reading accuracy (q₁ ≈ 72 m at v₂ = 35; q₁ plateau ≈ 39 m; p₂ leaves the (r₁, r₂) chart at r₁ ≈ 100 m).</figcaption>
+        </figure>
+
+        <h3>Honest senders and their intents</h3>
+        <p>
+          Three recorded runs (23 NPCs, 167,053 ground-truth samples, 1,654 complete intent windows),
+          comparing each broadcast intent with what that NPC then actually did:
+        </p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Claimed acceleration envelope (5 s)</th><th>Honest windows violated</th></tr></thead>
+            <tbody>
+              <tr><td>[−2, +3] m/s² — AWSIM's configured nominal values (step 2 default)</td><td><strong>18.8%</strong> (live: 18.7%)</td></tr>
+              <tr><td>[−3, +3.5]</td><td>1.25%</td></tr>
+              <tr><td>[−3.5, +3.5] — new default</td><td><strong>0.30%</strong></td></tr>
+              <tr><td>[−4, +4], [−5, +4]</td><td>0.30%</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul>
+          <li>NPCs exceed their configured nominal values routinely: acceleration p0.1 = −3.0, p99.9 = +3.3 m/s². The honest intent policy now claims ±3.5 m/s² (<code>intent_accel_max</code> / <code>intent_decel_max</code> in <code>testbed.yaml</code>).</li>
+          <li>The remaining 0.30% is entirely one NPC's 2-second episode of single-frame position glitches in AWSIM's kinematic NPC motion: speed dips 13.7 → 10.4 → 13.7 m/s within 0.1 s, i.e. ±63 m/s². Five samples in 167k. Real simulator behaviour, not attacks — a trust module must tolerate it.</li>
+          <li><strong>Table I does not describe urban AWSIM traffic.</strong> NPC speed never reaches the paper's v<sub>min,1</sub> = 20 m/s (max 16.7, 71% of samples stopped), and 6.7% of samples leave a ∈ [−4, 2]. The baseline uses measured urban limits: a ∈ [−3.5, 3.5] m/s², v ∈ [0, 17] m/s.</li>
+        </ul>
+
+        <h3>Charts on real traffic</h3>
+        <p>
+          Every pair of vehicles whose lanelet paths overlap gives a conflict zone, found from the
+          Autoware lanelet2 map: 884 road lanelets, 510 with conflicting neighbours. Points carry
+          <code>local_x/local_y</code> in the ground-truth frame. Path tracking is consistent with the
+          vehicles' speeds to 0.26 m (p99). Each state before either vehicle enters is classified with
+          each vehicle in the ego role, and the charts' red claims are checked against what happened:
+          <em>P red ⇒ the ego-role vehicle must not go first</em>; <em>Q red ⇒ the remote must not go
+          first</em>. Paths are taken in hindsight (the lanes really driven). That separates kinematic
+          uncertainty, which the charts model, from route uncertainty, which they don't.
+        </p>
+        <pre><code>./dev.sh python3 tools/traffic_health.py bags/&lt;run&gt;          # is traffic flowing?
+./dev.sh python3 tools/conflict_baseline.py bags/testbed_* --csv .home/baseline.csv</code></pre>
+        <p>
+          Five recorded runs, ≈ 25 min of traffic. The useful one is the 10-minute run started from
+          fresh traffic: 61 NPCs, all moving in every minute (see the deadlock note below).
+        </p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Quantity</th><th>Result</th></tr></thead>
+            <tbody>
+              <tr><td>Conflict zones between traversed paths</td><td>1,574 (crossings and merges)</td></tr>
+              <tr><td>Observable outcomes (who cleared first)</td><td>986; <strong>0 actual conflicts</strong> (both bodies in the zone at once)</td></tr>
+              <tr><td>Simultaneous approaches (both ≤ 100 m from the zone before either entered)</td><td>31 zones, 8,576 classified states (each vehicle in the ego role)</td></tr>
+              <tr><td><strong>Chart claims contradicted by the outcome</strong> (P red but ego went first; Q red but remote went first)</td><td><strong>0</strong> status-only, <strong>0</strong> with intent</td></tr>
+              <tr><td>Merge ahead, P</td><td>green 33.3% · yellow 58.2% · red 8.5%</td></tr>
+              <tr><td>Merge behind, Q</td><td>green 91.5% · yellow 0.0% · red 8.5%</td></tr>
+              <tr><td>Unified chart</td><td>green 99.8% · yellow 0.2% · red 0%</td></tr>
+              <tr><td>Decision rule (23)</td><td>merge ahead 33.3% · merge behind 66.4% · none 0.2%</td></tr>
+              <tr><td>Same with the senders' broadcast intent</td><td>P yellow 58.2% → 57.5%; decisions unchanged within 0.2%</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul>
+          <li><strong>The charts are sound on honest traffic:</strong> under the measured urban limits, no red claim was contradicted by what the vehicles then did. A trust module built on these charts starts with zero false alarms from honest kinematics, apart from the rare simulator glitches above.</li>
+          <li><strong>Unified green dominates because AWSIM's NPCs yield.</strong> With v<sub>min,1</sub> = 0, merging behind only requires being able to stop (Q green ⇔ r₂ above braking distance), and NPCs keep that margin. Merge ahead is genuinely uncertain (58% yellow). The classifier itself produces red when vehicles are close: a hand-built state with both 5 m out at 10 m/s is red-red.</li>
+          <li><strong>The honest nominal-envelope intent carries almost no information.</strong> ±3.5 m/s² over 5 s is essentially the physical limits again, so it barely changes the charts. Wang's benefit (Theorem 2, 7.7% → 3.4% yellow with a tight intent) requires intent that reflects a plan, such as a target speed or a planned stop. <em>Design consequence:</em> the honest intent policy needs real plan information from AWSIM's NPC state before intent-based attacks and trust can be meaningfully evaluated.</li>
+        </ul>
+        <div class="note warn">
+          <p>
+            <strong>AWSIM traffic deadlocks in long Play sessions.</strong> After a long session, 9 of the
+            10 NPC slots (<code>Max Vehicle Count = 10</code>) were held by vehicles gridlocked at one
+            intersection near (81750, 50615), stopped for the whole 10-minute recording. Only 1–2 NPCs
+            moved at a time and 92.6% of samples were standstill, leaving no interactions to study. Fresh
+            Play: 61 NPCs over 10 minutes, all moving, no deadlock. Check every experiment bag with
+            <code>tools/traffic_health.py</code>; restart Play if any NPCs are stuck. Bring-up Issue 13.
+          </p>
+        </div>
+
+        <h3>Problems hit while building it</h3>
+        <ul>
+          <li><strong>Table I in an image.</strong> The PDF's text layer omits Table I. It was read from a rendered page: L = 20 m, l = 5 m; remote a ∈ [−4, 2], v ∈ [20, 35]; ego a ∈ [−8, 4], v ∈ [0, 35].</li>
+          <li><strong>The Autoware MGRS projector's Python binding fails to initialise</strong> in the runtime image (<code>SystemError … _projection</code>). Not needed: the map is loaded with any projector, then each point's coordinates are replaced by its <code>local_x/local_y</code> tags.</li>
+          <li><strong>lanelet2's Python binding can't return <code>right_of_way</code> parameters</strong> (<code>No to_python converter for ConstWeakLanelet</code>). Conflict relations come from the routing graph's <code>conflicting()</code> instead; right-of-way can be read from the OSM XML if needed.</li>
+          <li><strong>Projection clamps at lane ends,</strong> so a vehicle still matched to the lane it is leaving appeared frozen. Path tracking now moves to a matching successor within 0.5 m of the end.</li>
+          <li><strong>Conflict zones from lane-polygon overlap were far too large.</strong> At intersections lanelet areas overlap beyond where vehicles can touch, so NPCs waiting at a stop line counted as "inside" the crossing's zone for minutes. Zones are now the <em>swept-path</em> intersection: points of one centerline within 2 m (two half-widths plus margin) of the other's.</li>
+          <li><strong>Phantom conflicts from paths that end inside a zone.</strong> 16–22 "conflicts" had the two entries 40–470 s apart: a vehicle whose tracked path ended inside the zone (despawn, path break at a lane change) never "cleared", so every later vehicle seemed to overlap it. Occupancy must now overlap while <em>both</em> vehicles are observed. Real conflicts: 0.</li>
+          <li><strong>"100% green" was checked rather than accepted.</strong> The unified colour hides the structure: P is 58% yellow, and the classifier produces red on hand-built close encounters. Green comes from NPCs always keeping a stopping margin.</li>
+          <li><strong>The map wasn't visible in the container.</strong> <code>dev.sh</code> now mounts <code>~/autoware_data/maps/Shinjuku-Map/map</code> read-only at <code>/map</code> (override: <code>CAV_MAP_DIR</code>).</li>
+        </ul>
       </div>
     </div>
 

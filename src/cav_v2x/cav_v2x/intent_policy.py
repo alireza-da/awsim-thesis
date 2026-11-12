@@ -6,19 +6,26 @@ intent has to be derived. The default policy here is a *nominal kinematic
 envelope*: the speed range reachable under AWSIM's nominal NPC acceleration
 and deceleration over the horizon.
 
-This is a placeholder, and it is not always true. AWSIM NPCs can brake at
-SuddenDeceleration (4 m/s^2) and AbsoluteDeceleration (20 m/s^2); when they
-do, an honest NPC under this policy has made a false claim. That is a real
-property of the testbed, not a bug in this code: a trust module must not read
-every intent violation as malice. Measure it rather than hide it.
+The envelope is calibrated on measured AWSIM traffic, not on the NPC config.
+The configured nominal values (+3 / -2 m/s^2) are exceeded routinely: in
+three recorded runs (23 NPCs, 167k samples, tools/intent_compliance.py) NPCs
+reached -3.0 / +3.3 m/s^2 (p0.1 / p99.9), and an honest sender claiming
+[-2, +3] broke 18.8% of its 5 s intents. Claiming [-3.5, +3.5] leaves 0.30%,
+all from one NPC's 2 s kinematic hiccup (single-frame position glitches of
+AWSIM's NPC motion, |a| up to 65 m/s^2). NPCs can also brake at
+SuddenDeceleration / AbsoluteDeceleration (4 / 20 m/s^2) when cut off.
+
+So honest senders still occasionally make false claims. That is a real
+property of the testbed: a trust module must not read every intent violation
+as malice. Measure it rather than hide it.
 """
 from dataclasses import dataclass
 
 from .actors import Actor
 
-# AWSIM NpcVehicleConfig defaults (URP demo scene).
-AWSIM_NPC_ACCELERATION = 3.0
-AWSIM_NPC_DECELERATION = 2.0
+# Measured envelope of AWSIM NPC traffic (see docstring).
+CALIBRATED_ACCELERATION = 3.5
+CALIBRATED_DECELERATION = 3.5
 
 
 @dataclass(frozen=True)
@@ -33,8 +40,8 @@ class Intent:
 @dataclass(frozen=True)
 class NominalEnvelopePolicy:
     horizon_s: float = 5.0
-    accel_max: float = AWSIM_NPC_ACCELERATION
-    decel_max: float = AWSIM_NPC_DECELERATION
+    accel_max: float = CALIBRATED_ACCELERATION
+    decel_max: float = CALIBRATED_DECELERATION
     speed_cap: float = 25.0
 
     def intent(self, actor: Actor) -> Intent:

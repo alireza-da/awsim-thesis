@@ -19,6 +19,11 @@ DDS_CONFIG="${CYCLONEDDS_CONFIG:-$HOME/cyclonedds.xml}"
 
 [ -f "$DDS_CONFIG" ] || { echo "missing DDS config: $DDS_CONFIG" >&2; exit 1; }
 
+# The Autoware map (lanelet2 + point cloud) appears read-only at /map.
+MAP_DIR="${CAV_MAP_DIR:-$HOME/autoware_data/maps/Shinjuku-Map/map}"
+MAP_MOUNT=()
+[ -d "$MAP_DIR" ] && MAP_MOUNT=(-v "$MAP_DIR":/map:ro)
+
 if [ $# -eq 0 ]; then
   TTY=(-it); CMD=(bash)
 else
@@ -42,6 +47,7 @@ exec docker run --rm --init --stop-signal SIGINT --stop-timeout 30 "${TTY[@]}" \
   -e CYCLONEDDS_URI=file:///cyclonedds.xml \
   -e ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-0}" \
   -v "$DDS_CONFIG":/cyclonedds.xml:ro \
+  "${MAP_MOUNT[@]}" \
   -v "$HERE":/ws \
   -w /ws \
   --entrypoint bash "$IMAGE" \

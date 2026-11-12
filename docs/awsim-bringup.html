@@ -729,6 +729,83 @@ fatal error: rosidl_runtime_c/message_type_support_struct.h: No such file or dir
       </div>
     </div>
 
+    <div class="issue">
+      <div class="head"><span class="tag">12 · Python</span><span class="title">Autoware's lanelet2 Python bindings partly unusable in the runtime image</span></div>
+      <div class="rows">
+        <div class="row symptom"><div class="lbl">Symptom</div><div class="c">
+          <p>Loading the Shinjuku lanelet2 map from Python, needed for conflict-zone geometry, fails two different ways:</p>
+          <div class="err">from autoware_lanelet2_extension_python.projection import MGRSProjector
+SystemError: initialization of _autoware_lanelet2_extension_python_boost_python_projection raised unreported exception
+
+regulatory_element.parameters  (right_of_way)
+TypeError: No to_python (by-value) converter found for C++ type: lanelet::ConstWeakLanelet</div>
+        </div></div>
+        <div class="row cause"><div class="lbl">Cause</div><div class="c">
+          <p>
+            The Boost.Python module for Autoware's MGRS projector doesn't initialise in the slimmed
+            image. Separately, core lanelet2's Python bindings have no converter for weak lanelet
+            references, which is what regulatory elements such as <code>right_of_way</code> hold. Not
+            investigated further — neither is needed.
+          </p>
+        </div></div>
+        <div class="row fix"><div class="lbl">Fix (workaround)</div><div class="c">
+          <p>
+            Every point in Autoware's map carries its map-frame position in <code>local_x</code> /
+            <code>local_y</code> tags, the frame AWSIM's ground truth uses. Load with lanelet2's stock
+            <code>UtmProjector</code> (any origin), then overwrite each point's coordinates from the tags
+            before touching centerlines or building the routing graph:
+          </p>
+          <pre><code>m, _ = lanelet2.io.loadRobust(path, UtmProjector(Origin(35.68, 139.69)))
+for p in m.pointLayer:
+    p.x, p.y = float(p.attributes["local_x"]), float(p.attributes["local_y"])</code></pre>
+          <p>
+            Conflict relations come from <code>RoutingGraph.conflicting()</code>, which works. The map is
+            mounted read-only at <code>/map</code> by <code>dev.sh</code>. <strong>Verified:</strong>
+            979 lanelets in 0.1 s, a routing graph with 0 validity errors, and vehicle tracks matched to
+            lanes consistently with their measured speeds (0.26 m p99).
+          </p>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="issue">
+      <div class="head"><span class="tag">13 · Traffic</span><span class="title">NPC traffic gridlocks in long Play sessions and starves the scene</span></div>
+      <div class="rows">
+        <div class="row symptom"><div class="lbl">Symptom</div><div class="c">
+          <p>
+            After a long Play session, recorded traffic is almost all standstill: 92.6% of NPC samples
+            below 0.5 m/s, and two-vehicle interactions vanish. <code>tools/traffic_health.py</code> shows
+            9 NPCs stopped for the entire 10-minute recording, all at one intersection:
+          </p>
+          <div class="err">17 NPCs over 600 s; 9 end the bag stuck (stopped >= 60 s until the end)
+  npc202  stuck from t+0 s at (81745, 50616)   … 8 more within 100 m …
+  minute  NPCs  moving  stuck
+       0    10       1      9</div>
+        </div></div>
+        <div class="row cause"><div class="lbl">Cause</div><div class="c">
+          <p>
+            Mutual yielding at an intersection (lanes 53, 63, 326, 330, 331 of the Shinjuku map) leaves
+            a cluster of NPCs each waiting for another. The traffic simulator has
+            <code>Max Vehicle Count = 10</code> and never despawns stuck vehicles, so the gridlock keeps
+            9 of the 10 slots and only one NPC at a time circulates. Not diagnosed further inside AWSIM's
+            yielding logic. The setting is on <code>AutowreSimulationDemo/TrafficSimulator</code>; the
+            "Autowre" typo is upstream's.
+          </p>
+        </div></div>
+        <div class="row fix"><div class="lbl">Fix (workaround)</div><div class="c">
+          <p>
+            Restart Play before recording an experiment, and check every bag. From fresh Play the same
+            scene gave 61 NPCs over 10 minutes, all moving in every minute, with 0 stuck.
+          </p>
+          <pre><code>./dev.sh python3 tools/traffic_health.py bags/&lt;run&gt;     # "0 end the bag stuck" = usable</code></pre>
+          <p>
+            Raising <code>Max Vehicle Count</code> would keep traffic flowing around a gridlock and add
+            interactions. It changes the scene, so it is left as an explicit experiment decision.
+          </p>
+        </div></div>
+      </div>
+    </div>
+
   </section>
 
   <section>
