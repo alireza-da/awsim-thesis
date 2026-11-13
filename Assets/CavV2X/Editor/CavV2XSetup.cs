@@ -35,6 +35,32 @@ namespace CavV2X
             Debug.Log($"[CavV2X] ActorStatePublisher added to '{RootName}' in {scene.name}. Scene saved.");
         }
 
+        [MenuItem("AWSIM/CAV V2X/Add NPC Plan Publisher")]
+        public static void AddNpcPlanPublisher()
+        {
+            if (EditorApplication.isPlaying)
+            {
+                Debug.LogError("[CavV2X] Exit play mode first - components added during play are discarded.");
+                return;
+            }
+
+            var existing = Object.FindFirstObjectByType<NpcPlanPublisher>();
+            if (existing != null)
+            {
+                Debug.Log($"[CavV2X] NpcPlanPublisher already present on '{existing.gameObject.name}'.");
+                return;
+            }
+
+            var root = GameObject.Find(RootName) ?? new GameObject(RootName);
+            Undo.RegisterCreatedObjectUndo(root, "Add CavV2X root");
+            Undo.AddComponent<NpcPlanPublisher>(root);
+
+            var scene = root.scene;
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+            Debug.Log($"[CavV2X] NpcPlanPublisher added to '{RootName}' in {scene.name}. Scene saved.");
+        }
+
         [MenuItem("AWSIM/CAV V2X/Remove Actor State Publisher")]
         public static void RemoveActorStatePublisher()
         {
