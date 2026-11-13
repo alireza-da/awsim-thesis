@@ -21,7 +21,9 @@ from builtin_interfaces.msg import Time
 from cav_v2x_msgs.msg import V2xIntent, V2xStatus, V2xTransmission
 
 from .actors import KIND_EGO, actor_from_tracked_object, split_station_id
-from .intent_policy import CALIBRATED_ACCELERATION, CALIBRATED_DECELERATION, NominalEnvelopePolicy
+from autoware_perception_msgs.msg import PredictedObjects
+from .intent_policy import (CALIBRATED_ACCELERATION, CALIBRATED_DECELERATION, NominalEnvelopePolicy, PlanPolicy,
+                            plan_from_predicted_object)
 
 V2X_QOS = QoSProfile(reliability=ReliabilityPolicy.RELIABLE, history=HistoryPolicy.KEEP_LAST, depth=100)
 
@@ -79,6 +81,10 @@ class ObuEmulator(Node):
             ("intent_horizon_s", 5.0),
             ("intent_accel_max", CALIBRATED_ACCELERATION),
             ("intent_decel_max", CALIBRATED_DECELERATION),
+            ("intent_source", "plan"),            # "plan": sender's own plan when available; "envelope": always envelope
+            ("plans_topic", "/awsim/ground_truth/plans"),
+            ("plan_margin_v", 1.0),
+            ("plan_margin_a", 0.5),
             ("include_ego", True),
             ("seed", 0),
         ])
@@ -87,17 +93,38 @@ class ObuEmulator(Node):
         self._include_ego = cfg["include_ego"]
         self._status = Schedule(1.0 / cfg["status_rate_hz"], rng)
         self._intent = Schedule(1.0 / cfg["intent_rate_hz"], rng) if cfg["intent_rate_hz"] > 0 else None
-        self._policy = NominalEnvelopePolicy(horizon_s=cfg["intent_horizon_s"],
-                                             accel_max=cfg["intent_accel_max"],
-                                             decel_max=cfg["intent_decel_max"])
+        envelope = NominalEnvelopePolicy(horizon_s=cfg["intent_horizon_s"],
+                                         accel_max=cfg["intent_accel_max"],
+                                         decel_max=cfg["intent_decel_max"])
+        self._use_plans = cfg["intent_source"] == "plan"
+        self._policy = PlanPolicy(horizon_s=cfg["intent_horizon_s"], margin_v=cfg["plan_margin_v"],
+                                  margin_a=cfg["plan_margin_a"], fallback=envelope)
+        self._plans = {}                # station id -> latest Plan
+        self._intents_from_plan = self._intents_total = 0
         self._count = {}
         self._known = set()
 
         self._tx = self.create_publisher(V2xTransmission, cfg["tx_topic"], V2X_QOS)
         self.create_subscription(TrackedObjects, cfg["actors_topic"], self._on_actors, qos_profile_sensor_data)
+        if self._use_plans:
+            self.create_subscription(PredictedObjects, cfg["plans_topic"], self._on_plans, V2X_QOS)
         self.get_logger().info(
             f"OBUs: status {cfg['status_rate_hz']} Hz, intent {cfg['intent_rate_hz']} Hz "
-            f"(horizon {cfg['intent_horizon_s']} s, accel -{cfg['intent_decel_max']}..+{cfg['intent_accel_max']}), ego {'included' if self._include_ego else 'excluded'}")
+            f"(horizon {cfg['intent_horizon_s']} s, source {cfg['intent_source']}, envelope fallback "
+            f"-{cfg['intent_decel_max']}..+{cfg['intent_accel_max']} m/s^2), ego {'included' if self._include_ego else 'excluded'}")
+        self.create_timer(10.0, self._log_stats)
+
+    def _log_stats(self):
+        if self._intents_total:
+            self.get_logger().info(f"intents: {self._intents_from_plan}/{self._intents_total} from the sender's own plan, "
+                                   f"rest envelope; plans known for {len(self._plans)} stations")
+
+    def _on_plans(self, msg: PredictedObjects):
+        t = stamp_seconds(msg.header)
+        for obj in msg.objects:
+            plan = plan_from_predicted_object(obj, t)
+            if plan is not None:
+                self._plans[plan.station_id] = plan
 
     def _next_count(self, sid: int, kind: int) -> int:
         key = (sid, kind)
@@ -122,6 +149,7 @@ class ObuEmulator(Node):
         # Despawned stations: drop schedules so a reused id starts fresh.
         for sid in self._known - seen:
             self._status.forget(sid)
+            self._plans.pop(sid, None)
             if self._intent is not None:
                 self._intent.forget(sid)
         self._known = seen
@@ -142,7 +170,10 @@ class ObuEmulator(Node):
         return V2xTransmission(transmitter_station_id=a.station_id, kind=V2xTransmission.STATUS, status=s)
 
     def _intent_tx(self, a, header) -> V2xTransmission:
-        claim = self._policy.intent(a)
+        plan = self._plans.get(a.station_id) if self._use_plans else None
+        claim = self._policy.intent(a, plan)
+        self._intents_total += 1
+        self._intents_from_plan += plan is not None and 0.0 <= a.stamp - plan.stamp <= self._policy.max_age_s
         i = V2xIntent()
         i.header.stamp = header.stamp
         i.header.frame_id = header.frame_id

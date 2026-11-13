@@ -150,7 +150,11 @@ def main():
 
     print(f"{len(args.bags)} bag(s), {len(senders)} NPC senders, {n_int} complete intent windows, {n_samp} truth samples\n")
     claimed = sorted({(round(i.accel_min, 2), round(i.accel_max, 2)) for i in claims})
-    print(f"Intent compliance of honest senders (claimed accel range(s): {claimed} m/s^2)")
+    desc = (f"claimed accel range(s): {claimed} m/s^2" if len(claimed) <= 3 else
+            f"{len(claimed)} distinct claims; mean width speed "
+            f"{np.mean([i.speed_max - i.speed_min for i in claims]):.2f} m/s, accel "
+            f"{np.mean([i.accel_max - i.accel_min for i in claims]):.2f} m/s^2")
+    print(f"Intent compliance of honest senders ({desc})")
     print(f"  intents violated:          {n_bad} / {n_int} = {100 * n_bad / n_int:.1f}%")
     print(f"    acceleration bound:      {n_bad_a} ({100 * n_bad_a / n_int:.1f}%)")
     print(f"    speed bound:             {n_bad_v} ({100 * n_bad_v / n_int:.1f}%)")

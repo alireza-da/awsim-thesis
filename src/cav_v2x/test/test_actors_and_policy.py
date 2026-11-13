@@ -75,3 +75,35 @@ def test_schedule_resyncs_after_gap_instead_of_bursting():
 def test_to_time_handles_rounding_carry():
     t = to_time(1.9999999999)
     assert (t.sec, t.nanosec) == (2, 0)
+
+
+def test_plan_policy_uses_plan_and_falls_back():
+    from cav_v2x.intent_policy import Plan, PlanPolicy
+    # Plan: braking from 10 m/s at 2 m/s^2 to standstill, sampled every 0.5 s.
+    speeds = tuple(max(0.0, 10.0 - 2.0 * 0.5 * k) for k in range(11))
+    plan = Plan(station_id=1, stamp=10.0, dt=0.5, speeds=speeds)
+    pol = PlanPolicy(horizon_s=3.0, margin_v=1.0, margin_a=0.5)
+    i = pol.intent(_actor(10.0), plan)
+    assert i.valid_until == pytest.approx(13.0)
+    assert i.speed_min == pytest.approx(10.0 - 6.0 - 1.0)        # planned 4 m/s at +3 s, minus margin
+    assert i.speed_max == pytest.approx(11.0)
+    assert i.accel_min == pytest.approx(-2.5) and i.accel_max == pytest.approx(0.5)
+    # Much tighter than the nominal envelope over the same horizon
+    env = NominalEnvelopePolicy(horizon_s=3.0).intent(_actor(10.0))
+    assert (i.speed_max - i.speed_min) < (env.speed_max - env.speed_min)
+    # Stale or missing plan -> envelope fallback
+    stale = Plan(station_id=1, stamp=8.0, dt=0.5, speeds=speeds)
+    assert pol.intent(_actor(10.0), stale) == pol.fallback.intent(_actor(10.0))
+    assert pol.intent(_actor(10.0), None) == pol.fallback.intent(_actor(10.0))
+
+
+def test_plan_policy_released_profile_raises_only_upper_bounds():
+    from cav_v2x.intent_policy import Plan, PlanPolicy
+    stopping = tuple(max(0.0, 6.0 - 2.0 * 0.5 * k) for k in range(11))       # brakes to a red light
+    released = tuple(min(14.0, 6.0 + 3.0 * 0.5 * k) for k in range(11))      # ... unless it turns green
+    plan = Plan(station_id=1, stamp=10.0, dt=0.5, speeds=stopping, released=released)
+    tight = PlanPolicy(horizon_s=3.0, margin_v=0.0, margin_a=0.0, use_released=False).intent(_actor(6.0), plan)
+    honest = PlanPolicy(horizon_s=3.0, margin_v=0.0, margin_a=0.0).intent(_actor(6.0), plan)
+    assert (honest.speed_min, honest.accel_min) == (tight.speed_min, tight.accel_min)
+    assert tight.speed_max == pytest.approx(6.0) and honest.speed_max == pytest.approx(14.0)
+    assert tight.accel_max == pytest.approx(0.0) and honest.accel_max == pytest.approx(3.0)

@@ -100,7 +100,7 @@
           <tr><td class="k">1</td><td>Ground-truth state for every actor, published from Unity</td><td><span class="pill done">Done</span></td></tr>
           <tr><td class="k">2</td><td>V2X message package, OBU emulator, channel emulator, recorder</td><td><span class="pill done">Done</span></td></tr>
           <tr><td class="k">3</td><td>Honest two-vehicle baseline; numeric check of Wang's conflict charts</td><td><span class="pill done">Done</span></td></tr>
-          <tr><td class="k">4</td><td>Attack injector (VeReMi set + conflicting intent), ground-truth labels</td><td><span class="pill todo">Planned</span></td></tr>
+          <tr><td class="k">4</td><td>Attack injector (VeReMi set + conflicting intent), ground-truth labels</td><td><span class="pill wip">In progress</span></td></tr>
           <tr><td class="k">5</td><td>Trust module, adaptive charts, comparison against a plausibility baseline</td><td><span class="pill todo">Planned</span></td></tr>
         </tbody>
       </table>
@@ -584,6 +584,164 @@ AWSIM → CAV V2X → Add Actor State Publisher      # adds GameObject "CavV2X",
           <li><strong>Phantom conflicts from paths that end inside a zone.</strong> 16–22 "conflicts" had the two entries 40–470 s apart: a vehicle whose tracked path ended inside the zone (despawn, path break at a lane change) never "cleared", so every later vehicle seemed to overlap it. Occupancy must now overlap while <em>both</em> vehicles are observed. Real conflicts: 0.</li>
           <li><strong>"100% green" was checked rather than accepted.</strong> The unified colour hides the structure: P is 58% yellow, and the classifier produces red on hand-built close encounters. Green comes from NPCs always keeping a stopping margin.</li>
           <li><strong>The map wasn't visible in the container.</strong> <code>dev.sh</code> now mounts <code>~/autoware_data/maps/Shinjuku-Map/map</code> read-only at <code>/map</code> (override: <code>CAV_MAP_DIR</code>).</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="head"><span class="num">04</span><span class="title">Attacks — part A: dense traffic and an informative honest intent</span><span class="pill wip">In progress</span></div>
+      <div class="body">
+        <p>
+          Two prerequisites before attacks can be meaningful. First, enough interacting traffic. Second,
+          an honest intent that actually says something: step 3 showed the envelope intent is barely
+          narrower than physical limits, so an intent attack against it would be invisible.
+        </p>
+
+        <h3>A1. Dense-traffic scene</h3>
+        <p>
+          <code>Assets/Awsim/Scenes/AutowareSimulationURPDense.unity</code> is a copy of the URP demo scene
+          with <code>Max Vehicle Count</code> 10 → 30. Nothing else differs; the original is untouched.
+          It was made as a file copy without the <code>.meta</code>, so Unity gave it its own GUID. It
+          contains both CavV2X publishers.
+        </p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>10-minute run from fresh Play</th><th>URP demo (10)</th><th>Dense (30)</th></tr></thead>
+            <tbody>
+              <tr><td>NPCs seen / present per minute</td><td>61 / 13–17</td><td>212 / 42–52</td></tr>
+              <tr><td>Stuck at the end</td><td>0</td><td>0</td></tr>
+              <tr><td>Sim-clock step p50 (frame rate)</td><td>≈17 ms</td><td>16.9 ms (≈56 fps)</td></tr>
+              <tr><td>Conflict zones / simultaneous approaches evaluated</td><td>1,532 / 27</td><td>12,938 / 237</td></tr>
+              <tr><td>Classified states</td><td>7,500</td><td>56,706</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Dense traffic exposes honest emergency braking</h3>
+        <p>
+          With 8× more interactions, the charts' red claims were contradicted 111 times (0.2% of states)
+          under the step 3 limit of −3.5 m/s². All of them involve a remote braking harder than that:
+        </p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Braking limit assumed</th><th>Contradicted (status only)</th><th>P red</th><th>P yellow</th></tr></thead>
+            <tbody>
+              <tr><td>−3.5 m/s² (measured envelope)</td><td>111</td><td>10.5%</td><td>54.8%</td></tr>
+              <tr><td>−4.5 (AWSIM SuddenStop = 4)</td><td>73</td><td>8.6%</td><td>56.7%</td></tr>
+              <tr><td>−20.5 (AWSIM AbsoluteStop = 20)</td><td><strong>0</strong></td><td>2.2%</td><td>63.0%</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul>
+          <li><strong>Every contradiction is an honest emergency stop.</strong> Assuming AbsoluteStop removes them all, but makes the charts far less decisive. That is the tension the trust module has to resolve: rare, honest, physically extreme braking versus the bounds that make charts useful.</li>
+          <li><strong>Real near-collisions occur.</strong> 6 zones had both vehicles inside at once, e.g. npc82/npc98 entering at 16.7 and 13.9 m/s. The charts flagged each: red-red, or merge-behind already impossible, just before entry.</li>
+        </ul>
+
+        <h3>A2. NPC plans: <code>NpcPlanPublisher</code></h3>
+        <p>
+          AWSIM's NPC speed logic is deterministic given one input, the distance to the nearest stop
+          point (front vehicle, red/yellow light, yield point). The decision step picks a mode at fixed
+          stopping-distance thresholds. The control step moves speed toward that mode's target at that
+          mode's rate:
+        </p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Mode</th><th>Target speed</th><th>Rate</th><th>Chosen when the stop point is within …</th></tr></thead>
+            <tbody>
+              <tr><td>Normal</td><td>lane speed limit</td><td>3 m/s²</td><td>— (default)</td></tr>
+              <tr><td>Slow</td><td>min(5 m/s, limit)</td><td>2</td><td>stop distance + 6 m, or turning (&gt;45° within 40 m)</td></tr>
+              <tr><td>Stop</td><td>0</td><td>2</td><td>v²/4 + 4.5 m</td></tr>
+              <tr><td>SuddenStop</td><td>0</td><td>4</td><td>v²/8 + 3 m</td></tr>
+              <tr><td>AbsoluteStop</td><td>0</td><td>20</td><td>v²/40 + 1.5 m</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          <code>Assets/CavV2X/Runtime/NpcPlanPublisher.cs</code> forward-simulates exactly that logic for
+          each NPC over 5 s, along the NPC's own <code>FollowingLanes</code>. It publishes
+          <code>autoware_perception_msgs/PredictedObjects</code> on <code>/awsim/ground_truth/plans</code> at
+          5 Hz, with poses every 0.2 s:
+        </p>
+        <ul>
+          <li><code>predicted_paths[0]</code> (confidence 1): <strong>the plan</strong>, with today's stop points frozen.</li>
+          <li><code>predicted_paths[1]</code> (confidence 0.5): <strong>the released profile</strong>, every stop point removed — what the NPC does if the light turns green now. An upper bound on its speed.</li>
+        </ul>
+        <p>
+          AWSIM internals are read by reflection (<code>TrafficSimulator._npcVehicleSimulator</code>,
+          <code>_vehicleConfig</code>, the decision step's private stop-distance helpers), so upstream
+          code is untouched. If they are renamed, the component logs one error and disables itself.
+          Menu: <em>AWSIM → CAV V2X → Add NPC Plan Publisher</em>.
+        </p>
+
+        <h3>How good are the plans?</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Ahead</th><th>|planned − realised speed| p50 / p90</th><th>within 0.5 m/s</th><th>faster / slower than planned</th></tr></thead>
+            <tbody>
+              <tr><td>+1 s</td><td>0.01 / 1.50 m/s</td><td>85.4%</td><td>12.5% / 2.2%</td></tr>
+              <tr><td>+3 s</td><td>0.02 / 4.80</td><td>76.3%</td><td>18.5% / 5.1%</td></tr>
+              <tr><td>+5 s</td><td>0.02 / 7.13</td><td>69.5%</td><td>24.1% / 6.5%</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          A median error of 0.01 m/s even 5 s ahead confirms the publisher reproduces AWSIM's logic.
+          The tail is the world changing, mostly in the NPC's favour (lights turn green), which is why
+          the released profile exists.
+        </p>
+
+        <h3>Honest intent: informativeness vs honesty</h3>
+        <p>
+          <code>PlanPolicy</code> claims the planned speed and acceleration range over the horizon, plus
+          margins. With the released profile, upper bounds come from the released path. Replayed against
+          ground truth, one intent per NPC per second, 10-minute dense run (<code>tools/plan_intents.py</code>):
+        </p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Policy (3 s horizon)</th><th>Honest intents broken</th><th>Speed width</th><th>Accel width</th></tr></thead>
+            <tbody>
+              <tr><td>Envelope ±3.5 m/s² (step 3)</td><td>2.1%</td><td>16.0 m/s</td><td>7.0 m/s²</td></tr>
+              <tr><td>Plan ±0.5 m/s, ±0.25 m/s²</td><td>26.9%</td><td>3.4</td><td>1.9</td></tr>
+              <tr><td>Plan ±1, ±0.5</td><td>21.9%</td><td>4.2</td><td>2.4</td></tr>
+              <tr><td>Plan + released ±0.5, ±0.25</td><td>11.7%</td><td>6.7</td><td>3.3</td></tr>
+              <tr><td><strong>Plan + released ±1, ±0.5 — new default</strong></td><td><strong>6.9%</strong></td><td><strong>7.5</strong></td><td><strong>3.8</strong></td></tr>
+              <tr><td>Same, 5 s horizon</td><td>9.2%</td><td>9.5</td><td>4.1</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul>
+          <li>The default intent is now about half as wide as the envelope. The OBU uses it for every NPC with a fresh plan (≈97% of intents; the ego and just-spawned NPCs fall back to the envelope). Config: <code>intent_source: plan</code>, <code>plan_margin_v</code>, <code>plan_margin_a</code>, <code>intent_horizon_s: 3.0</code>.</li>
+          <li><strong>Even a well-informed honest sender breaks its intent ≈7% of the time.</strong> The remainder matches "slower than planned" (5.1% at +3 s): new obstacles and emergency stops no plan can foresee. Consequence for the thesis: intent violation has to be graded evidence, not a verdict.</li>
+        </ul>
+        <h3>Does it make Wang's charts more decisive in real traffic?</h3>
+        <p>
+          The step 3 baseline was re-run on a 10-minute dense recording in which the OBUs broadcast
+          plan + released intents: 312 zones, 90,108 states, braking limit −3.5 m/s².
+        </p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Merge ahead (P)</th><th>Status only</th><th>With honest plan intent</th></tr></thead>
+            <tbody>
+              <tr><td>Yellow (depends on the remote)</td><td>56.4%</td><td><strong>33.6%</strong></td></tr>
+              <tr><td>Green (guaranteed)</td><td>34.8%</td><td><strong>49.7%</strong></td></tr>
+              <tr><td>Red (impossible)</td><td>8.8%</td><td>16.8%</td></tr>
+              <tr><td>Decision (23) = merge ahead</td><td>34.8%</td><td><strong>49.7%</strong></td></tr>
+              <tr><td>Claims contradicted by the outcome</td><td>0</td><td>6 states (2 events)</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul>
+          <li><strong>Theorem 2 holds in real traffic:</strong> the uncertain region shrinks by 40% and merge-ahead becomes a guaranteed choice in 50% of states instead of 35%. With the envelope intent (step 3) the effect was ≈1%.</li>
+          <li><strong>When an honest intent is broken, the charts are wrong.</strong> Both contradictions came from a remote slowing below its claim, so the chart called merge-ahead impossible when it wasn't. That is the conservative direction. The dangerous direction (chart says green, remote then speeds up beyond its claim) can't be tested here, because NPCs don't follow the charts' decisions. It needs the ego acting on the charts, which comes with the decision module.</li>
+          <li>This is the honest baseline the attack injector will be measured against: intents that are informative enough to matter, broken honestly ≈7% of the time.</li>
+        </ul>
+
+        <h3>Problems hit</h3>
+        <ul>
+          <li><strong>Inverting interval-mean speeds into point speeds</strong> (v<sub>k+1</sub> = 2·mean − v<sub>k</sub>) alternates and amplifies error. The decoder uses interval means directly.</li>
+          <li><strong>Adding C# while a Play-mode recording runs is risky:</strong> the next asset refresh recompiles and reloads the domain mid-Play. New scripts were written during a recording but compiled only after it ended.</li>
+          <li><strong>Lockfile check matched itself</strong> (<code>pgrep -f</code> in a shell) — bring-up Issue 04, corrected to <code>pgrep -x</code>.</li>
+          <li><strong>Bag size:</strong> a 10-minute dense run with plans is ≈660 MB.</li>
         </ul>
       </div>
     </div>

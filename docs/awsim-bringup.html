@@ -481,7 +481,13 @@ SDL leaked 2 allocations</div>
         </div></div>
         <div class="row fix"><div class="lbl">Fix</div><div class="c">
           <p>Confirm no Editor process is running, then delete the lock.</p>
-          <pre><code>pgrep -f Unity.bin || rm -f ~/Code/awsim/Temp/UnityLockfile</code></pre>
+          <pre><code>pgrep -x Unity.bin || rm -f ~/Code/awsim/Temp/UnityLockfile</code></pre>
+          <p>
+            <strong>Corrected 2026-11-12:</strong> an earlier version said <code>pgrep -f Unity.bin</code>.
+            Run through <code>bash -c</code> or a script, <code>-f</code> matches the shell's own command
+            line, which contains the text "Unity.bin". It then reports a PID, so the lock is never removed.
+            <code>-x</code> matches the process name exactly.
+          </p>
         </div></div>
       </div>
     </div>
@@ -799,8 +805,12 @@ for p in m.pointLayer:
           </p>
           <pre><code>./dev.sh python3 tools/traffic_health.py bags/&lt;run&gt;     # "0 end the bag stuck" = usable</code></pre>
           <p>
-            Raising <code>Max Vehicle Count</code> would keep traffic flowing around a gridlock and add
-            interactions. It changes the scene, so it is left as an explicit experiment decision.
+            <strong>Denser traffic (2026-11-12):</strong> the copy
+            <code>Assets/Awsim/Scenes/AutowareSimulationURPDense.unity</code> differs from the URP demo
+            only in <code>_maxVehicleCount: 30</code>. It was created as a file copy without the
+            <code>.meta</code>, so Unity assigns it a new GUID. Result over 10 minutes: 212 NPCs, 42–52
+            present and all moving every minute, 0 stuck. The sim-clock step is unchanged (p50 16.9 ms,
+            ≈56 fps). The URP material errors (footer) scale with NPC count and stay cosmetic.
           </p>
         </div></div>
       </div>
@@ -836,7 +846,7 @@ nvidia-smi --query-gpu=driver_version,memory.used --format=csv,noheader
 swapon --show
 
 # ROS 2 env reaching Unity (from the running Editor process)
-tr '\0' '\n' &lt; /proc/$(pgrep -f Unity.bin)/environ | grep -E 'CYCLONEDDS|RMW_'
+tr '\0' '\n' &lt; /proc/$(pgrep -x Unity.bin)/environ | grep -E 'CYCLONEDDS|RMW_'
 
 # Map complete
 ls ~/autoware_data/maps/Shinjuku-Map/map

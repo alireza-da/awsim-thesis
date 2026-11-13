@@ -130,7 +130,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("bags", nargs="+")
     ap.add_argument("--csv", default="", help="write one row per evaluated state")
+    ap.add_argument("--a-min", type=float, default=URBAN.a_min, help="braking limit assumed for both vehicles (m/s^2)")
+    ap.add_argument("--a-max", type=float, default=URBAN.a_max)
     args = ap.parse_args()
+    limits = Limits(a_min=args.a_min, a_max=args.a_max, v_min=URBAN.v_min, v_max=URBAN.v_max)
+    print(f"limits: a in [{limits.a_min}, {limits.a_max}] m/s^2, v in [{limits.v_min}, {limits.v_max}] m/s")
 
     lm = LaneMap()
     stats = Counter()
@@ -168,7 +172,7 @@ def main():
                         for ego, rem, r2, v2, r1, v1, went_first in (
                                 (A, B, ra, va, rb, vb, {"a": "ego", "b": "remote"}.get(res)),
                                 (B, A, rb, vb, ra, va, {"b": "ego", "a": "remote"}.get(res))):
-                            scn = Scenario(L=0.0, l=0.0, remote=URBAN, ego=URBAN, s1=rem.s, s2=ego.s)
+                            scn = Scenario(L=0.0, l=0.0, remote=limits, ego=limits, s1=rem.s, s2=ego.s)
                             for with_intent in (False, True):
                                 it = intent_at(intents.get(rem.sid, []), t) if with_intent else None
                                 if with_intent and it is None:

@@ -17,7 +17,7 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 # Everything an experiment needs to be re-evaluated offline.
-RECORD_TOPICS = r"^/(clock|awsim/ground_truth/actors|v2x/.*|vehicle/status/velocity_status)$"
+RECORD_TOPICS = r"^/(clock|awsim/ground_truth/(actors|plans)|v2x/.*|vehicle/status/velocity_status)$"
 
 
 def generate_launch_description():
