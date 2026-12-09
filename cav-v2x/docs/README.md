@@ -27,7 +27,8 @@ provides `IEEEtran`). Build outputs, including PDFs, are git-ignored.
 |---|---|
 | [STYLE.md](STYLE.md) | The documentation standard |
 | [HANDOFF-step5.md](HANDOFF-step5.md) | Handoff for work from step 5 onward (state on 2026-12-09, plan for steps 5A–5H) |
-| `cav-v2x-guide.html`, `awsim-bringup.html` | Former HTML versions of the two formal documents. Superseded by the LaTeX sources and kept only until the conversion has been reviewed. |
+
+The former HTML versions (`cav-v2x-guide.html`, `awsim-bringup.html`) were removed on 2026-12-09 after the LaTeX conversion was reviewed; they remain in the git history.
 
 ## 3. Repository Layout
 

@@ -13,8 +13,8 @@ Everything in Section 4 is untested. Nothing has been compiled, built or run.
 > Status update, 2026-12-09 (later): Sections 5.A and 5.B are complete. Step 5a was installed and
 > verified in closed loop, driving through the Autoware control topics of AWSIM instead of
 > `EgoRouteDriver`. The ego limits were measured, and caveat 1 is resolved: merge-ahead overrides
-> the corner speed. This work is recorded in the guide (step 05, part A) and in bring-up
-> Issues 15–17. The next steps are 5.C–5.E. The description of `EgoRouteDriver` and
+> the corner speed. This work is recorded in the testbed report (`reports/cav-v2x-testbed.tex`, step 5A) and in the
+> platform note (`reports/awsim-platform-issues.tex`), Issues 15–17. The next steps are 5.C–5.E. The description of `EgoRouteDriver` and
 > `/cav/ego/accel_cmd` in Section 4 is superseded.
 
 ---
@@ -92,8 +92,8 @@ Table I: Paths of code, data and documents.
 | Path | Content |
 |---|---|
 | `~/Code/awsim/cav-v2x` | Research code: a ROS 2 [6] Humble colcon workspace, run in Docker. Since 2026-12-09 it has been a subfolder of the AWSIM repository (merged with history via `git subtree`); `~/Code/cav-v2x` is a symbolic link to it. Commit from `~/Code/awsim`; the remote `mine` is github.com/alireza-da/fault-tolerant-cav (public). |
-| `~/Code/cav-v2x/docs/cav-v2x-guide.html` | Living build guide and the source of truth for steps 0–4. Read it first. Its header states that it is to be republished after every step. |
-| `~/Code/cav-v2x/docs/awsim-bringup.html` | Platform bug log (Issues 01–14). |
+| `~/Code/cav-v2x/docs/reports/cav-v2x-testbed.tex` | Technical report (IEEEtran), the source of truth for all steps; it replaced the HTML build guide `cav-v2x-guide.html` (removed 2026-12-09, available in git history). Read it first. |
+| `~/Code/cav-v2x/docs/reports/awsim-platform-issues.tex` | Platform technical note (Issues 01–17); it replaced `awsim-bringup.html`. |
 | `~/Code/awsim` | AWSIM v2.0.1, Unity 6000.0.61f1, Shinjuku map. |
 | `~/Code/awsim/Assets/CavV2X/` | `ActorStatePublisher` (ground truth → `/awsim/ground_truth/actors`, 20 Hz) and `NpcPlanPublisher` (NPC plans → `/awsim/ground_truth/plans`, 5 Hz). |
 | `~/Code/awsim/Assets/ClaudeBridge/` | Unity MCP bridge server and `EgoRouteDriver` (pure pursuit [7]). The folder is gitignored and therefore not versioned. |
@@ -277,7 +277,7 @@ seeds:
 - maneuver execution time per zone
 - status-only versus intent (`use_intent:=false`)
 
-An open item in the guide states that the dangerous direction can only be tested with the ego
+An open item in the build guide stated that the dangerous direction can only be tested with the ego
 acting on the charts. This experiment is that test.
 
 ### 5.D Attacked runs with the trusting ego
@@ -334,8 +334,8 @@ and the charts in `ego_app`. Recompute the boundaries; never shift them by hand.
 - Ground truth and labels never reach receiver-side code. Simulator truth may be used for
   evaluation, never as "sensor" evidence for detection.
 - Each step ends with a `tools/check_*.py` validator that prints numbers, then a section in
-  `docs/cav-v2x-guide.html`: what was added, design decisions, a validation table, and problems
-  encountered.
+  `docs/reports/cav-v2x-testbed.tex`: what was added, design decisions, a validation table, and problems
+  encountered (reported to the documentation session, which maintains `docs/`).
 - New AWSIM entities follow `Initialize/OnUpdate/OnFixedUpdate`; read AWSIM internals by
   reflection rather than editing upstream.
 
