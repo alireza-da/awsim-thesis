@@ -38,6 +38,7 @@ class Lane:
     turn: str                     # "", "left", "right", "straight"
     following: List[int] = field(default_factory=list)
     conflicting: List[int] = field(default_factory=list)
+    stops: List[Tuple[int, float]] = field(default_factory=list)   # (traffic_light regulatory element id, stop-line arc)
 
     @property
     def length(self) -> float:
@@ -93,6 +94,15 @@ class LaneMap:
                 turn=attrs["turn_direction"] if "turn_direction" in attrs else "",
                 following=[x.id for x in graph.following(ll)],
                 conflicting=[x.id for x in graph.conflicting(ll)])
+            lane = self.lanes[ll.id]
+            for tl in ll.trafficLights():
+                if tl.stopLine is not None:
+                    mx = float(np.mean([p.x for p in tl.stopLine]))
+                    my = float(np.mean([p.y for p in tl.stopLine]))
+                    stop = min(max(lane.project(mx, my)[0], 0.0), lane.length)
+                else:
+                    stop = lane.length
+                lane.stops.append((tl.id, stop))
         for lane in self.lanes.values():
             lane.following = [i for i in lane.following if i in self.lanes]
             lane.conflicting = [i for i in lane.conflicting if i in self.lanes]

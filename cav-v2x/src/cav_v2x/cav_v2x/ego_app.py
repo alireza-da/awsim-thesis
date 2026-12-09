@@ -40,7 +40,7 @@ import rclpy
 from rclpy.node import Node
 from rclpy.signals import SignalHandlerOptions
 from rclpy.qos import qos_profile_sensor_data
-from autoware_perception_msgs.msg import TrackedObjects
+from autoware_perception_msgs.msg import TrackedObjects, TrafficLightGroupArray
 from cav_v2x_msgs.msg import V2xIntent, V2xStatus
 from autoware_control_msgs.msg import Control
 from autoware_vehicle_msgs.msg import GearCommand
@@ -49,11 +49,12 @@ from std_msgs.msg import String
 
 from .actors import actor_from_tracked_object, decode_object_id, parse_station_name, station_name
 from .conflict import AHEAD, GREEN, Intent, Limits, Scenario, classify
-from .controller import command
+from .controller import command, stop_accel
 from .lanemap import DEFAULT_MAP, LaneMap
 from .neighbors import IntentClaim, NeighborTable, StatusClaim
 from .obu_emulator import V2X_QOS, stamp_seconds
 from .route import EgoRoute, encounters, straight_route
+from .signals import CAUTION, STOP, aspect, can_stop
 from .tracking import RouteLine, cruise_accel, steer
 
 # AccelVehicleRos2Input subscribes reliable + transient local; a volatile publisher would not match.
@@ -94,6 +95,12 @@ class EgoApp(Node):
             # the Lexus tracked +5.2 / -4.2 m/s^2 (2026-12-09 bags), so these are deliverable.
             ("ego_a_min", -4.0), ("ego_a_max", 2.5), ("ego_v_max", 8.0),
             ("fail_brake", -3.0),               # off route, or on shutdown
+            # V2I traffic signals (trusted infrastructure, see cav_v2x.signals).
+            ("use_signals", True),
+            ("signals_topic", "/v2x/traffic_signals"),
+            ("signal_max_age_s", 1.0),          # older states count as unknown (no constraint)
+            ("amber_decel", 3.0),               # stop at amber only if this braking suffices
+            ("signal_margin_m", 1.0),           # stop this far before the stop line
             ("decision_topic", "/cav/ego/decision"),
             ("control_topic", "/control/command/control_cmd"),
             ("gear_topic", "/control/command/gear_cmd"),
@@ -104,19 +111,27 @@ class EgoApp(Node):
         self._ego_lim = Limits(a_min=c["ego_a_min"], a_max=c["ego_a_max"], v_min=0.0, v_max=c["ego_v_max"])
 
         self._lmap = LaneMap(c["map_path"])
+        self._preds = {}
+        for lane in self._lmap.lanes.values():
+            for nxt in lane.following:
+                self._preds.setdefault(nxt, set()).add(lane.id)
         self._route = None
         self._line = None
         self._arc = None                    # last MATCHED route arc and its time
         self._arc_t = None
         self._ego = None                    # the ego's own latest Actor
         self._table = NeighborTable()
+        self._signals = {}                  # traffic_light id -> (receive time, [(color, shape)])
         self._stats = {"ticks": 0, "off_route": 0, "unmatched": 0, "pairs": 0, "bad_intent": 0, "incompatible": 0,
-                       "arc_held": 0}
+                       "arc_held": 0, "red_remote": 0, "signal_stop": 0,
+                       "diverge_behind": 0}
 
         base = f"{c['rx_prefix']}/{station_name(self._sid)}"
         self.create_subscription(V2xStatus, f"{base}/status", self._on_status, V2X_QOS)
         self.create_subscription(V2xIntent, f"{base}/intent", self._on_intent, V2X_QOS)
         self.create_subscription(TrackedObjects, c["actors_topic"], self._on_actors, qos_profile_sensor_data)
+        if c["use_signals"]:
+            self.create_subscription(TrafficLightGroupArray, c["signals_topic"], self._on_signals, 10)
         self._decision = self.create_publisher(String, c["decision_topic"], V2X_QOS)
         self._control = self.create_publisher(Control, c["control_topic"], CONTROL_QOS)
         self._gear = self.create_publisher(GearCommand, c["gear_topic"], CONTROL_QOS)
@@ -140,6 +155,38 @@ class EgoApp(Node):
             if decode_object_id(obj.object_id.uuid) == self._sid:
                 self._ego = actor_from_tracked_object(obj, t)
                 return
+
+    def _on_signals(self, msg: TrafficLightGroupArray):
+        now = self._now()
+        for g in msg.traffic_light_groups:
+            self._signals[g.traffic_light_group_id] = (now, [(e.color, e.shape) for e in g.elements])
+
+    def _aspect(self, group: int, turn: str, now: float):
+        got = self._signals.get(group)
+        if got is None or now - got[0] > self._cfg["signal_max_age_s"]:
+            return None
+        return aspect(got[1], turn)
+
+    def _held_by_red(self, e, speed: float, now: float) -> bool:
+        """The remote faces red before the zone and can still stop for it: it will not enter while red."""
+        return self._cfg["use_signals"] and any(
+            self._aspect(g, turn, now) == STOP and can_stop(speed, d, -self._remote.a_min) for g, d, turn in e.stops)
+
+    def _signal_command(self, front: float, v: float, now: float):
+        """Ego's own signals ahead on the route: (accel, (id, distance, aspect)) of the most restrictive one."""
+        best = (math.inf, None)
+        if not self._cfg["use_signals"]:
+            return best
+        for g, s, turn in self._route.stops:
+            d = s - front - self._cfg["signal_margin_m"]
+            if d < -self._cfg["signal_margin_m"] or d > self._cfg["horizon_m"]:
+                continue
+            a = self._aspect(g, turn, now)
+            if a == STOP and can_stop(v, d, -self._ego_lim.a_min) or a == CAUTION and can_stop(v, d, self._cfg["amber_decel"]):
+                u = stop_accel(d, v, self._ego_lim)
+                if u < best[0]:
+                    best = (u, (g, round(d, 2), a))
+        return best
 
     def _on_status(self, m: V2xStatus):
         self._table.on_status(StatusClaim(
@@ -221,6 +268,17 @@ class EgoApp(Node):
             starts = [(lid, a) for score, lid, a in cands[:3] if score <= cands[0][0] + 1.0]
             intent = self._intent_for(nb, now)
             for e in encounters(self._lmap, self._route, arc, ego.length, starts, st.length, self._cfg["horizon_m"]):
+                if self._held_by_red(e, st.speed, now):
+                    self._stats["red_remote"] += 1
+                    continue
+                # Lanes that split from a common lanelet overlap at the split. A remote farther
+                # from that zone than the ego is behind it on the shared approach: it cannot
+                # get there first without overtaking (car following, outside Wang's model).
+                # shortcut: assumes the remote comes via the shared predecessor; a lane with
+                # several predecessors could also be reached from elsewhere.
+                if e.r1 > e.r2 and self._preds.get(e.lane_ego, set()) & self._preds.get(e.lane_remote, set()):
+                    self._stats["diverge_behind"] += 1
+                    continue
                 scn = Scenario(L=0.0, l=0.0, remote=self._remote, ego=self._ego_lim, s1=e.s1, s2=e.s2)
                 c = classify(scn, e.r1, st.speed, e.r2, ego.speed, intent)
                 accel, action = command(c.decision, e.r2, ego.speed, c.b.tq1, self._ego_lim, self._cfg["stop_margin_m"])
@@ -236,13 +294,16 @@ class EgoApp(Node):
         if pairs:
             chosen = min(pairs, key=lambda q: q["accel"])
             accel, action = chosen["accel"], chosen["action"]
-            # Someone must be passed (ahead is the only guaranteed choice against them)
-            # while the winning command is weaker than full throttle.
-            incompatible = accel < self._ego_lim.a_max and any(
-                q["action"] == AHEAD and q["Q"] != GREEN for q in pairs)
-            self._stats["incompatible"] += incompatible
         else:
-            accel, action, incompatible = self._ego_lim.a_max, "free", False
+            accel, action = self._ego_lim.a_max, "free"
+        sig_accel, sig = self._signal_command(arc + 0.5 * ego.length, ego.speed, now)
+        if sig_accel < accel:
+            accel, action = sig_accel, "signal_stop"
+            self._stats["signal_stop"] += 1
+        # Someone must be passed (ahead is the only guaranteed choice against them)
+        # while the winning command is weaker than full throttle.
+        incompatible = accel < self._ego_lim.a_max and any(q["action"] == AHEAD and q["Q"] != GREEN for q in pairs)
+        self._stats["incompatible"] += incompatible
 
         st = steer(self._line, ego.x, ego.y, ego.heading, arc, ego.speed)
         cruise = cruise_accel(ego.speed, st, self._route.length - arc)
@@ -251,7 +312,7 @@ class EgoApp(Node):
         else:
             cmd = min(cruise, accel)
         out.update(arc=round(arc, 2), arc_held=held, action=action, accel=accel, cmd=round(cmd, 3),
-                   steer=round(st, 4), incompatible=bool(incompatible),
+                   steer=round(st, 4), incompatible=bool(incompatible), signal=sig,
                    neighbors=len(fresh), unmatched=unmatched, pairs=pairs)
         self._decision.publish(String(data=json.dumps(out)))
         self.send(cmd, st)
@@ -269,7 +330,7 @@ class EgoApp(Node):
         self.get_logger().info(
             f"ticks {s['ticks']} (off route {s['off_route']}, arc held {s['arc_held']}) | neighbours known {len(self._table.neighbors)} | "
             f"pairs {s['pairs']}, unmatched claims {s['unmatched']}, unusable intents {s['bad_intent']}, "
-            f"incompatible ticks {s['incompatible']}")
+            f"incompatible ticks {s['incompatible']} | red-held remote pairs {s['red_remote']}, signal-stop ticks {s['signal_stop']}")
 
 
 def main():

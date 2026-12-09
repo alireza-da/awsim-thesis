@@ -39476,7 +39476,7 @@ MonoBehaviour:
   - {fileID: 1746353747}
   _awsimRvizPluginsClient: {fileID: 687437057}
   _egoVehicle: {fileID: 1134508167459629688}
-  _useV2i: 0
+  _useV2i: 1
   _v2i: {fileID: 563076996}
   _v2iRosPublisher: {fileID: 273458114}
   _clockPublisher: {fileID: 781536992}

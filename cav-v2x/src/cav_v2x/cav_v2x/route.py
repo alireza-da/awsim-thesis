@@ -40,6 +40,9 @@ class EgoRoute:
         self._index: Dict[int, List[int]] = {}
         for i, lid in enumerate(lanes):
             self._index.setdefault(lid, []).append(i)
+        # (traffic_light id, route arc of its stop line, turn of that lane), in route order
+        self.stops = [(g, off + a, lmap.lanes[lid].turn)
+                      for lid, off in zip(lanes, offsets) for g, a in getattr(lmap.lanes[lid], "stops", ())]
 
     def locate(self, lmap, x: float, y: float, heading: float, hint: Optional[float] = None) -> Optional[float]:
         """Route arc length of a pose, or None if it matches no route lane.
@@ -97,6 +100,9 @@ class Encounter:
     s1: float       # zone length along the remote's path + remote length
     r2: float       # ego FRONT to its zone entry, m
     s2: float       # zone length along the ego's path + ego length
+    # Signal stop lines on the remote's path between its front and the zone:
+    # ((traffic_light id, distance from the remote's front, turn of that lane), ...)
+    stops: Tuple[Tuple[int, float, str], ...] = ()
 
 
 def encounters(lmap, route: EgoRoute, ego_arc: float, ego_length: float,
@@ -126,6 +132,10 @@ def encounters(lmap, route: EgoRoute, ego_arc: float, ego_length: float,
                 if r2 > horizon_m or r1 > horizon_m:
                     continue
                 key = (z.lane_a, z.lane_b)
+                front = arc + 0.5 * remote_length
+                stops = tuple((g, off + a - front, lmap.lanes[lid].turn)
+                              for lid, off in zip(seq, offsets) for g, a in getattr(lmap.lanes[lid], "stops", ())
+                              if -0.5 <= off + a - front and off + a <= z.b_in + 0.5)
                 if key not in best or r1 < best[key].r1:
-                    best[key] = Encounter(z.lane_a, z.lane_b, r1, s1, r2, s2)
+                    best[key] = Encounter(z.lane_a, z.lane_b, r1, s1, r2, s2, stops)
     return sorted(best.values(), key=lambda e: e.r2)
