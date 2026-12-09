@@ -11,8 +11,17 @@
 \usepackage{siunitx}
 \usepackage{textcomp}
 \usepackage{listings}
+\usepackage{needspace}
+\usepackage{etoolbox}
+% Keep a listing caption with the first lines of its listing.
+\AtBeginEnvironment{lstlisting}{\Needspace{6\baselineskip}}
+% IEEEtran's \@makecaption overlaps multi-line listing captions with the code; typeset them as a paragraph.
+\makeatletter
+\AtBeginDocument{\def\lst@makecaption#1#2{\vskip\abovecaptionskip{\footnotesize #1.~#2\par}\vskip\belowcaptionskip}}
+\makeatother
 \usepackage{url}
 
+\sisetup{per-mode=symbol}
 \DeclareSIUnit\GB{GB}
 \DeclareSIUnit\GiB{GiB}
 \DeclareSIUnit\MB{MB}
@@ -27,6 +36,8 @@
   showstringspaces=false,
   upquote=true,
   captionpos=t,
+  abovecaptionskip=2pt,
+  belowcaptionskip=4pt,
   frame=tb,
   framesep=2pt,
   aboveskip=6pt,
@@ -46,7 +57,7 @@
 \thanks{The author is with Shiraz University of Technology, Shiraz, Iran. This work is part of
 the author's MSc thesis, supervised by Dr.~Omid Boushehrian.}%
 \thanks{Revision 2026-12-09. The note describes the repository
-\url{github.com/alireza-da/fault-tolerant-cav}, branch \texttt{thesis/cav-v2x}, at commit
+\texttt{github.\allowbreak{}com/\allowbreak{}alireza-da/\allowbreak{}fault-tolerant-cav}, branch \texttt{thesis/\allowbreak{}cav-v2x}, at commit
 \texttt{b27a5894}.}}
 
 \maketitle
@@ -162,7 +173,7 @@ Desktop & GNOME on X11 & Not Wayland. Relevant to Issue 03 (GTK dialogs) and to 
 \label{sec:software}
 
 Table~\ref{tab:software} lists the software stack. The ROS middleware (RMW) implementation is
-\texttt{rmw\_cyclonedds\_cpp}. AWSIM bundles a standalone Ros2ForUnity build of ROS 2 Humble and
+\texttt{rmw\_\allowbreak{}cyclonedds\_\allowbreak{}cpp}. AWSIM bundles a standalone Ros2ForUnity build of ROS 2 Humble and
 the Robotec GPU LiDAR (RGL) library for light detection and ranging (LiDAR) simulation. The scene
 is rendered with the Universal Render Pipeline (URP) instead of the High Definition Render Pipeline
 (HDRP), which renders nothing on this machine (Issue 07).
@@ -178,7 +189,7 @@ Component & Version & Notes \\
 Unity & 6000.0.61f1 & Exact version AWSIM requires~\cite{unity6}. \\
 AWSIM & v2.0.1 & Shinjuku map~\cite{awsim}. \\
 Render pipeline & URP & Switched from HDRP, which renders nothing here (Issue 07). \\
-ROS 2 / RMW & Humble, \texttt{rmw\_cyclonedds\_cpp} & Ros2ForUnity standalone build, bundled
+ROS 2 / RMW & Humble, \texttt{rmw\_\allowbreak{}cyclonedds\_\allowbreak{}cpp} & Ros2ForUnity standalone build, bundled
   with AWSIM. \\
 RGL (LiDAR) & 0.18.0 & Robotec GPU LiDAR, bundled. \\
 Docker & 29.1.3 + Compose 2.40.3 & Plus \texttt{nvidia-container-toolkit}. \\
@@ -254,8 +265,8 @@ Unity 6000.0.61f1 was installed through Unity Hub. The version must match exactl
 Launching Unity from the Ubuntu applications menu skips the user's shell environment, so the DDS
 variables never reach Unity. Wrapping the binary in a script (Listing~\ref{lst:wrapper}) makes the
 environment take effect regardless of how Unity is started. The placeholder
-\texttt{YOUR\_USERNAME} must be replaced by the real user name. The upstream documentation prints
-a literal \texttt{/home/user/} path at this point (Issue 01).
+\texttt{YOUR\_\allowbreak{}USERNAME} must be replaced by the real user name. The upstream documentation prints
+a literal \texttt{/\allowbreak{}home/\allowbreak{}user/} path at this point (Issue 01).
 
 \begin{lstlisting}[language=bash, caption={Wrapper script that sets the ROS 2 middleware variables for Unity (Step 03).}, label={lst:wrapper}]
 cd ~/Unity/Hub/Editor/6000.0.61f1/Editor/
@@ -290,7 +301,7 @@ and occupy \SI{1.5}{\GB} in \num{2335} files. The folder is named \texttt{Awsim}
 
 Docker and the NVIDIA container runtime were installed with the commands in
 Listing~\ref{lst:docker}. The user must log out and back in for the group membership to apply;
-until then, \texttt{sg docker -c "..."} works. The output of \texttt{docker info} must list
+until then, \texttt{sg docker -c ".\allowbreak{}.\allowbreak{}.\allowbreak{}"} works. The output of \texttt{docker info} must list
 \texttt{nvidia} under \texttt{Runtimes}.
 
 \begin{lstlisting}[language=bash, caption={Installation of Docker and the NVIDIA container toolkit (Step 05).}, label={lst:docker}]
@@ -305,11 +316,11 @@ sudo systemctl restart docker
 \label{sec:step06}
 
 The Autoware map is separate from the Unity assets. The Unity package ships
-\texttt{lanelet2\_map.osm} for the traffic simulation of AWSIM, but Autoware also needs the point
+\texttt{lanelet2\_\allowbreak{}map.\allowbreak{}osm} for the traffic simulation of AWSIM, but Autoware also needs the point
 cloud for normal distributions transform (NDT) localization and a projector definition. The
-commands in Listing~\ref{lst:map} yield \texttt{pointcloud\_map.pcd} (\SI{215}{\MB}),
-\texttt{lanelet2\_map.osm} (\SI{11}{\MB}) and \texttt{map\_projector\_info.yaml}. Without the
-\texttt{.pcd} file, Autoware launches but never localizes.
+commands in Listing~\ref{lst:map} yield \texttt{pointcloud\_\allowbreak{}map.\allowbreak{}pcd} (\SI{215}{\MB}),
+\texttt{lanelet2\_\allowbreak{}map.\allowbreak{}osm} (\SI{11}{\MB}) and \texttt{map\_\allowbreak{}projector\_\allowbreak{}info.\allowbreak{}yaml}. Without the
+\texttt{.\allowbreak{}pcd} file, Autoware launches but never localizes.
 
 \begin{lstlisting}[language=bash, caption={Download of the Shinjuku map for Autoware (Step 06).}, label={lst:map}]
 mkdir -p ~/autoware_data/maps && cd ~/autoware_data/maps
@@ -365,7 +376,7 @@ Issue & Title & Component & Status \\
 14 & Recorder silently drops a few messages of a high-rate topic & rosbag2 & Workaround \\
 15 & Volatile publisher never reaches the ego control input & AWSIM control & Resolved \\
 16 & AWSIM applies the last control command indefinitely and unclamped & AWSIM control & Workaround \\
-17 & Bag loses \texttt{metadata.yaml} if its folder moves during recording & rosbag2 & Resolved \\
+17 & Bag loses \texttt{metadata.\allowbreak{}yaml} if its folder moves during recording & rosbag2 & Resolved \\
 \bottomrule
 \end{tabularx}
 \end{table*}
@@ -386,8 +397,8 @@ NullReferenceException
 
 \paragraph{Root Cause}
 These exceptions are downstream noise. The first exception in the log is a DDS failure
-(Listing~\ref{lst:i01-cause}): \texttt{CYCLONEDDS\_URI} pointed at
-\texttt{file:///home/user/cyclonedds.xml}, the literal placeholder from the setup guide, copied
+(Listing~\ref{lst:i01-cause}): \texttt{CYCLONEDDS\_\allowbreak{}URI} pointed at
+\texttt{file:/\allowbreak{}/\allowbreak{}/\allowbreak{}home/\allowbreak{}user/\allowbreak{}cyclonedds.\allowbreak{}xml}, the literal placeholder from the setup guide, copied
 verbatim into the Unity wrapper script (Step 03).
 
 \begin{lstlisting}[caption={First error in the log: DDS domain creation failure (Issue 01).}, label={lst:i01-cause}]
@@ -396,9 +407,9 @@ rmw_create_node: failed to create domain
 'rcl node's rmw handle is invalid, at ./src/rcl/node.c:415'
 \end{lstlisting}
 
-The failure throws inside \texttt{AwsimRos2Node.Initialize()} at line 105 of the
+The failure throws inside \texttt{AwsimRos2Node.\allowbreak{}Initialize()} at line 105 of the
 \texttt{Start()} method of the scene, which aborts the rest of \texttt{Start()}. As a result,
-\texttt{\_trafficSimulator.Initialize()} on line 127 never runs. Its collections stay null while
+\texttt{\_\allowbreak{}trafficSimulator.\allowbreak{}Initialize()} on line 127 never runs. Its collections stay null while
 \texttt{Update()} keeps calling into them.
 
 \paragraph{Resolution}
@@ -484,7 +495,7 @@ SDL leaked 2 allocations
 \end{lstlisting}
 
 \paragraph{Root Cause}
-A stale \texttt{Temp/UnityLockfile} had been left behind by a crash or a \texttt{SIGKILL}. Unity
+A stale \texttt{Temp/\allowbreak{}UnityLockfile} had been left behind by a crash or a \texttt{SIGKILL}. Unity
 assumes that the project is already open elsewhere and exits.
 
 \paragraph{Resolution}
@@ -495,9 +506,9 @@ After confirming that no Editor process is running, the lock file is deleted
 pgrep -x Unity.bin || rm -f ~/Code/awsim/Temp/UnityLockfile
 \end{lstlisting}
 
-This command was corrected on 2026-11-12. An earlier version used \texttt{pgrep -f Unity.bin}.
+This command was corrected on 2026-11-12. An earlier version used \texttt{pgrep -f Unity.\allowbreak{}bin}.
 When run through \texttt{bash -c} or a script, \texttt{-f} matches the command line of the shell
-itself, which contains the text \texttt{Unity.bin}. It then reports a process identifier (PID), so
+itself, which contains the text \texttt{Unity.\allowbreak{}bin}. It then reports a process identifier (PID), so
 the lock is never removed. The \texttt{-x} option matches the process name exactly.
 
 \paragraph{Status}
@@ -536,15 +547,15 @@ made to fail immediately.
 
 \paragraph{Symptom}
 The command \texttt{free -h} reported \texttt{Swap: 0B}. Unity terminated intermittently under
-memory pressure and left \texttt{mono\_crash.mem.*.blob} files.
+memory pressure and left \texttt{mono\_\allowbreak{}crash.\allowbreak{}mem.\allowbreak{}*.\allowbreak{}blob} files.
 
 \paragraph{Root Cause}
-The file \texttt{/etc/fstab} still referenced a swap partition of a previous disk by its
+The file \texttt{/\allowbreak{}etc/\allowbreak{}fstab} still referenced a swap partition of a previous disk by its
 universally unique identifier (UUID). The device no longer exists, so systemd silently skips it
 and the machine runs with no swap at all.
 
 \paragraph{Resolution}
-A \SI{16}{\GiB} swap file was created and registered in \texttt{/etc/fstab}
+A \SI{16}{\GiB} swap file was created and registered in \texttt{/\allowbreak{}etc/\allowbreak{}fstab}
 (Listing~\ref{lst:i06-swap}). In addition, the DDS receive buffer limit was raised
 (Listing~\ref{lst:i06-rmem}); Cyclone DDS requests a larger buffer, and the default is far below
 it.
@@ -580,7 +591,7 @@ application programming interface (API) or the desktop, for the following reason
 \item a blank Unity project renders correctly on Vulkan on the same machine with the same driver;
 \item only the HDRP project is black.
 \end{itemize}
-Clearing \texttt{Library/ShaderCache} restores rendering for exactly one session, after which the
+Clearing \texttt{Library/\allowbreak{}ShaderCache} restores rendering for exactly one session, after which the
 fault returns. This is a usable stopgap, not a cure. Because the machine has a single GPU and no
 integrated graphics, PRIME/Optimus was ruled out as a cause (Table~\ref{tab:hardware}).
 
@@ -626,7 +637,7 @@ partial failures on the DDS graph rather than a clean error.
 \paragraph{Resolution}
 A published Humble tag is used (Listing~\ref{lst:i08-fix}); the tag should be verified against the
 registry rather than taken from the file. The download is \SI{4.6}{\GB} and the image occupies
-approximately \SI{14.7}{\GB} on disk. The setting \texttt{network\_mode: host} must be kept,
+approximately \SI{14.7}{\GB} on disk. The setting \texttt{network\_\allowbreak{}mode: host} must be kept,
 because it is how the container joins the ROS 2 graph.
 
 \begin{lstlisting}[caption={Corrected image line of the compose file (Issue 08).}, label={lst:i08-fix}]
@@ -641,8 +652,8 @@ Resolved.
 \label{sec:issue09}
 
 \paragraph{Symptom}
-The topic \texttt{/vehicle/status/velocity\_status} reported an impossible
-\texttt{heading\_rate}: \SI{612}{\radian\per\second} while driving and a constant
+The topic \texttt{/\allowbreak{}vehicle/\allowbreak{}status/\allowbreak{}velocity\_\allowbreak{}status} reported an impossible
+\texttt{heading\_\allowbreak{}rate}: \SI{612}{\radian\per\second} while driving and a constant
 \SI{251}{\radian\per\second} while parked (Listing~\ref{lst:i09-symptom}). The fault was found
 while the ROS 2 link was being verified for the V2X testbed.
 
@@ -654,7 +665,7 @@ heading_rate: 612.4117431640625
 \paragraph{Root Cause}
 Two independent upstream defects are present in files unmodified from AWSIM v2.0.1.
 \begin{itemize}
-\item Magnitude. In \texttt{AccelVehicle.cs}, \texttt{\_lastRotation} is initialized to
+\item Magnitude. In \texttt{AccelVehicle.\allowbreak{}cs}, \texttt{\_\allowbreak{}lastRotation} is initialized to
 \texttt{new Quaternion()} and never assigned again. The reported rate was therefore the absolute
 heading of the vehicle divided by the \SI{0.01}{\second} step: a yaw of approximately
 \SI{144}{\degree} gives $\SI{2.51}{\radian} / \SI{0.01}{\second} = \SI{251}{\radian\per\second}$,
@@ -667,13 +678,13 @@ Unity frame to the right-handed ROS frame flips its sign, which
 \end{itemize}
 
 The raw z reading of the inertial measurement unit (IMU) is opposite in sign to the yaw rate of the
-vehicle; this is not a defect. The sensor kit mounts \texttt{tamagawa/imu\_link} at roll $= \pi$,
+vehicle; this is not a defect. The sensor kit mounts \texttt{tamagawa/\allowbreak{}imu\_\allowbreak{}link} at roll $= \pi$,
 yaw $= \pi$, that is, $\mathrm{diag}(-1, 1, -1)$, so that $z_{\mathrm{base}} = -z_{\mathrm{imu}}$.
 Autoware undoes this rotation via TF.
 
 \paragraph{Resolution}
 The rate is computed from the frame-to-frame quaternion delta along the shortest path,
-\texttt{\_lastRotation} is kept current, and the angular-velocity conversion is used
+\texttt{\_\allowbreak{}lastRotation} is kept current, and the angular-velocity conversion is used
 (Listing~\ref{lst:i09-fix}).
 
 \begin{lstlisting}[language={[Sharp]C}, caption={Corrected yaw-rate computation and conversion in AWSIM (Issue 09).}, label={lst:i09-fix}]
@@ -696,11 +707,11 @@ The fix was verified against geometry, not only for plausibility. A yaw rate der
 successive global navigation satellite system (GNSS) map positions (\texttt{atan2(dy, dx)}, with no
 angular conversions involved) agreed in sign on \SI{100}{\percent} of 12 turns, with a mean error
 of \SI{0.040}{\radian\per\second}. The reported range is now \SI{-0.92}{\radian\per\second} to
-\SI{+0.01}{\radian\per\second}. The check script is \texttt{cav-v2x/tools/check\_yaw\_rate.py}.
+\SI{+0.01}{\radian\per\second}. The check script is \texttt{cav-v2x/\allowbreak{}tools/\allowbreak{}check\_\allowbreak{}yaw\_\allowbreak{}rate.\allowbreak{}py}.
 
 \paragraph{Status}
 Resolved for both defects. A related latent defect was not patched:
-\texttt{QuaternionD.ToAngleAxis} uses \texttt{asin} where \texttt{sin} is meant, which yields NaN
+\texttt{QuaternionD.\allowbreak{}ToAngleAxis} uses \texttt{asin} where \texttt{sin} is meant, which yields NaN
 on a quaternion sign flip. This is the reason for the ``Temporarily avoid NaN values'' workaround
 in \texttt{ImuSensor}. Its effect is an occasional zeroed sample.
 
@@ -709,7 +720,7 @@ in \texttt{ImuSensor}. Its effect is an occasional zeroed sample.
 \label{sec:issue10}
 
 \paragraph{Symptom}
-Building the V2X message package \texttt{cav\_v2x\_msgs} inside
+Building the V2X message package \texttt{cav\_\allowbreak{}v2x\_\allowbreak{}msgs} inside
 \texttt{autoware:latest-humble-runtime-cuda} failed in a sequence of ways that resembled a broken
 toolchain; fixing each failure only revealed the next (Listing~\ref{lst:i10-symptom}).
 
@@ -723,12 +734,12 @@ fatal error: rosidl_runtime_c/message_type_support_struct.h: No such file or dir
 The runtime image is deliberately slimmed after installation. The package manager \texttt{dpkg}
 still lists \texttt{gcc}, \texttt{libc6-dev} and every \texttt{ros-humble-*-dev} package as
 installed, but their files were deleted: the GCC back ends, the C runtime start files, all of
-\texttt{/usr/include}, and every directory under \texttt{/opt/ros/humble/include} (empty).
+\texttt{/\allowbreak{}usr/\allowbreak{}include}, and every directory under \texttt{/\allowbreak{}opt/\allowbreak{}ros/\allowbreak{}humble/\allowbreak{}include} (empty).
 Reinstalling individual packages only moves the failure. The image is built to run Autoware, never
 to compile against it.
 
 \paragraph{Resolution}
-The workspace is built in two stages by \texttt{cav-v2x/build.sh} (Listing~\ref{lst:i10-fix}).
+The workspace is built in two stages by \texttt{cav-v2x/\allowbreak{}build.\allowbreak{}sh} (Listing~\ref{lst:i10-fix}).
 Packages that need a compiler (message type support) are built in the stock
 \texttt{ros:humble-ros-base} image (\SI{264}{\MB}, with full headers and GCC). Pure-Python packages
 are built and run in the runtime image. Both images provide ROS 2 Humble on Ubuntu 22.04 with
@@ -743,7 +754,7 @@ images ship.
 The build was verified by a serialization and deserialization round trip of every message in the
 runtime image, which gave a 172-byte Common Data Representation (CDR) encoding for
 \texttt{V2xTransmission}. The \texttt{--clean} option matters after a failed attempt in the runtime
-image, because a stale \texttt{CMakeCache.txt} keeps pointing at its compiler.
+image, because a stale \texttt{CMakeCache.\allowbreak{}txt} keeps pointing at its compiler.
 
 \paragraph{Status}
 Resolved.
@@ -754,8 +765,8 @@ Resolved.
 
 \paragraph{Symptom}
 After \texttt{docker stop} was applied to a container running
-\texttt{ros2 launch \ldots{} record:=true}, the bag directory held a \SI{30}{\MB} \texttt{.db3}
-file but no \texttt{metadata.yaml}, and \texttt{ros2 bag info} refused it
+\texttt{ros2 launch \ldots{} record:=true}, the bag directory held a \SI{30}{\MB} \texttt{.\allowbreak{}db3}
+file but no \texttt{metadata.\allowbreak{}yaml}, and \texttt{ros2 bag info} refused it
 (Listing~\ref{lst:i11-symptom}). Docker reported exit code 137 after a \SI{10}{\second} wait, or
 exit code 143 immediately.
 
@@ -775,7 +786,7 @@ terminates before it flushes its cache and writes the index.
 \end{itemize}
 
 \paragraph{Resolution}
-In \texttt{dev.sh}, Docker is made to deliver \texttt{SIGINT} through tini and to allow time for
+In \texttt{dev.\allowbreak{}sh}, Docker is made to deliver \texttt{SIGINT} through tini and to allow time for
 the flush (Listing~\ref{lst:i11-fix}).
 
 \begin{lstlisting}[language=bash, caption={Docker options for an orderly shutdown of the recorder (Issue 11).}, label={lst:i11-fix}]
@@ -784,7 +795,7 @@ docker run --rm --init --stop-signal SIGINT --stop-timeout 30 ...
 
 The fix was verified: \texttt{docker stop} now returns in \SI{0.3}{\second}, the log shows
 ``Writing remaining messages from cache'', every node ``finished cleanly'', and the bag has a
-\texttt{metadata.yaml} file. A bag that has already been cut off can be recovered with the command
+\texttt{metadata.\allowbreak{}yaml} file. A bag that has already been cut off can be recovered with the command
 in Listing~\ref{lst:i11-reindex}.
 
 \begin{lstlisting}[language=bash, caption={Recovery of the index of a truncated bag (Issue 11).}, label={lst:i11-reindex}]
@@ -802,7 +813,7 @@ Resolved.
 Loading the Shinjuku Lanelet2~\cite{poggenhans2018lanelet2} map from Python, which is needed for
 the conflict-zone geometry, failed in two different ways (Listing~\ref{lst:i12-symptom}).
 
-\begin{lstlisting}[caption={Errors raised by the Lanelet2 Python bindings (Issue 12).}, label={lst:i12-symptom}]
+\begin{lstlisting}[caption={Errors raised by the Lanelet2 Python bindings (Issue 12).}, label={lst:i12-symptom}, basicstyle=\ttfamily\tiny]
 from autoware_lanelet2_extension_python.projection import MGRSProjector
 SystemError: initialization of _autoware_lanelet2_extension_python_boost_python_projection raised unreported exception
 
@@ -814,12 +825,12 @@ TypeError: No to_python (by-value) converter found for C++ type: lanelet::ConstW
 The Boost.Python module for the Military Grid Reference System (MGRS) projector of Autoware does
 not initialize in the slimmed image. Separately, the Python bindings of core Lanelet2 have no
 converter for weak lanelet references, which are what regulatory elements such as
-\texttt{right\_of\_way} hold. Neither cause was investigated further, because neither feature is
+\texttt{right\_\allowbreak{}of\_\allowbreak{}way} hold. Neither cause was investigated further, because neither feature is
 needed.
 
 \paragraph{Workaround}
-Every point in the Autoware map carries its map-frame position in \texttt{local\_x} and
-\texttt{local\_y} tags, which is the frame that the AWSIM ground truth uses. The map is loaded with
+Every point in the Autoware map carries its map-frame position in \texttt{local\_\allowbreak{}x} and
+\texttt{local\_\allowbreak{}y} tags, which is the frame that the AWSIM ground truth uses. The map is loaded with
 the stock \texttt{UtmProjector} of Lanelet2 (any origin), and the coordinates of each point are then
 overwritten from the tags before centerlines are accessed or the routing graph is built
 (Listing~\ref{lst:i12-fix}).
@@ -830,8 +841,8 @@ for p in m.pointLayer:
     p.x, p.y = float(p.attributes["local_x"]), float(p.attributes["local_y"])
 \end{lstlisting}
 
-Conflict relations are obtained from \texttt{RoutingGraph.conflicting()}, which works. The map is
-mounted read-only at \texttt{/map} by \texttt{dev.sh}. The workaround was verified: \num{979}
+Conflict relations are obtained from \texttt{RoutingGraph.\allowbreak{}conflicting()}, which works. The map is
+mounted read-only at \texttt{/\allowbreak{}map} by \texttt{dev.\allowbreak{}sh}. The workaround was verified: \num{979}
 lanelets were loaded in \SI{0.1}{\second}, the routing graph had 0 validity errors, and vehicle
 tracks were matched to lanes consistently with their measured speeds (\SI{0.26}{\metre} at the
 99th percentile, p99).
@@ -846,7 +857,7 @@ Workaround.
 \paragraph{Symptom}
 After a long Play session, the recorded traffic was almost entirely at a standstill:
 \SI{92.6}{\percent} of NPC samples were below \SI{0.5}{\metre\per\second}, and two-vehicle
-interactions vanished. The tool \texttt{tools/traffic\_health.py} showed nine NPCs stopped for the
+interactions vanished. The tool \texttt{tools/\allowbreak{}traffic\_\allowbreak{}health.\allowbreak{}py} showed nine NPCs stopped for the
 entire 10-minute recording, all at one intersection (Listing~\ref{lst:i13-symptom}).
 
 \begin{lstlisting}[caption={Output of the traffic health check for a gridlocked recording (Issue 13).}, label={lst:i13-symptom}]
@@ -861,7 +872,7 @@ Mutual yielding at an intersection (lanes 53, 63, 326, 330 and 331 of the Shinju
 cluster of NPCs each waiting for another. The traffic simulator has
 \texttt{Max Vehicle Count = 10} and never despawns stuck vehicles, so the gridlock occupies 9 of
 the 10 slots and only one NPC at a time circulates. The yielding logic of AWSIM was not diagnosed
-further. The setting is on \texttt{AutowreSimulationDemo/TrafficSimulator}; the ``Autowre''
+further. The setting is on \texttt{AutowreSimulationDemo/\allowbreak{}TrafficSimulator}; the ``Autowre''
 misspelling is upstream.
 
 \paragraph{Workaround}
@@ -875,8 +886,8 @@ in Listing~\ref{lst:i13-fix}. From a fresh Play session, the same scene gave 61 
 
 Denser traffic was configured on 2026-11-12. The copy
 \texttt{Assets/\allowbreak Awsim/\allowbreak Scenes/\allowbreak AutowareSimulationURPDense.unity}
-differs from the URP demo scene only in \texttt{\_maxVehicleCount: 30}. It was created as a file
-copy without the \texttt{.meta} file, so Unity assigns it a new GUID. Over 10 minutes it gave
+differs from the URP demo scene only in \texttt{\_\allowbreak{}maxVehicleCount: 30}. It was created as a file
+copy without the \texttt{.\allowbreak{}meta} file, so Unity assigns it a new GUID. Over 10 minutes it gave
 212 NPCs, of which 42--52 were present and all moving in every minute, with 0 stuck. The step of
 the simulation clock was unchanged (median, p50, \SI{16.9}{\milli\second}, approximately
 \SI{56}{\fps}). The URP material errors (Section~\ref{sec:verify}) scale with the NPC count and
@@ -890,14 +901,14 @@ Workaround.
 \label{sec:issue14}
 
 \paragraph{Symptom}
-In dense 150-second attack runs, 19--64 transmissions on \texttt{/v2x/tx}
-(\SIrange{0.04}{0.07}{\percent}) had no recorded original on \texttt{/v2x/obu}, although the attack
+In dense 150-second attack runs, 19--64 transmissions on \texttt{/\allowbreak{}v2x/\allowbreak{}tx}
+(\SIrange{0.04}{0.07}{\percent}) had no recorded original on \texttt{/\allowbreak{}v2x/\allowbreak{}obu}, although the attack
 injector demonstrably received those originals, since it forwarded them. The gaps occurred in small
-clusters at a few instants. The \texttt{/v2x/tx} topic and the labels topic were complete.
+clusters at a few instants. The \texttt{/\allowbreak{}v2x/\allowbreak{}tx} topic and the labels topic were complete.
 
 \paragraph{Root Cause}
 The loss is on the recorder side and was not fully diagnosed. The obvious suspect, overflow of the
-reliable \texttt{KEEP\_LAST} history of depth 100 of the publisher during a burst of approximately
+reliable \texttt{KEEP\_\allowbreak{}LAST} history of depth 100 of the publisher during a burst of approximately
 30 messages, was tested: a depth of 1000 did not reduce the loss (\SI{0.037}{\percent} $\rightarrow$
 \SIrange{0.061}{0.072}{\percent}). The remaining candidates are the subscription queue of the
 recorder itself or write stalls.
@@ -905,7 +916,7 @@ recorder itself or write stalls.
 \paragraph{Workaround}
 Bags are treated as near-complete, and completeness is never assumed. Validators that join topics
 must classify a missing partner as ``recorder loss'' with a bound, separately from real mismatches;
-\texttt{tools/check\_attacks.py} requires this loss to be below \SI{0.1}{\percent}. If a future
+\texttt{tools/\allowbreak{}check\_\allowbreak{}attacks.\allowbreak{}py} requires this loss to be below \SI{0.1}{\percent}. If a future
 experiment needs every message, \texttt{ros2 bag record --qos-profile-overrides-path} with a deeper
 subscription history can be tried, or the joined topics can be recorded from one node.
 
@@ -917,8 +928,8 @@ Workaround. The root cause was not fully diagnosed.
 \label{sec:issue15}
 
 \paragraph{Symptom}
-Commands published on \texttt{/control/command/control\_cmd} and
-\texttt{/control/command/gear\_cmd} have no effect: the ego does not move and AWSIM shows nothing.
+Commands published on \texttt{/\allowbreak{}control/\allowbreak{}command/\allowbreak{}control\_\allowbreak{}cmd} and
+\texttt{/\allowbreak{}control/\allowbreak{}command/\allowbreak{}gear\_\allowbreak{}cmd} have no effect: the ego does not move and AWSIM shows nothing.
 The only sign is a quality of service (QoS) warning in the log of the publisher
 (Listing~\ref{lst:i15-symptom}). This
 warning was not reproduced here; it is the standard warning of \texttt{rclpy} in Humble. The working
@@ -930,13 +941,13 @@ New subscription discovered on topic ..., requesting incompatible QoS. No messag
 
 \paragraph{Root Cause}
 The \texttt{AccelVehicleRos2Input} component of AWSIM subscribes with the QoS policies reliable
-(reliability) and \texttt{TRANSIENT\_LOCAL} (durability). A publisher with the \texttt{rclpy}
+(reliability) and \texttt{TRANSIENT\_\allowbreak{}LOCAL} (durability). A publisher with the \texttt{rclpy}
 default (volatile) durability is incompatible, so DDS never matches the two.
 
 \paragraph{Resolution}
-Both topics are published with the QoS policies reliable and \texttt{TRANSIENT\_LOCAL}, as
-\texttt{ego\_app} does. The gear command (\texttt{DRIVE}) is sent once; \texttt{TRANSIENT\_LOCAL}
-latches it for the late-joining subscriber. In addition, the \texttt{\_autonomousInputComponent}
+Both topics are published with the QoS policies reliable and \texttt{TRANSIENT\_\allowbreak{}LOCAL}, as
+\texttt{ego\_\allowbreak{}app} does. The gear command (\texttt{DRIVE}) is sent once; \texttt{TRANSIENT\_\allowbreak{}LOCAL}
+latches it for the late-joining subscriber. In addition, the \texttt{\_\allowbreak{}autonomousInputComponent}
 field of the scene must point to \texttt{AccelVehicleRos2Input} (testbed guide, step 5A).
 
 \paragraph{Status}
@@ -947,21 +958,21 @@ Resolved.
 \label{sec:issue16}
 
 \paragraph{Symptom}
-If the node publishing \texttt{control\_cmd} terminates, the ego keeps driving with the last
+If the node publishing \texttt{control\_\allowbreak{}cmd} terminates, the ego keeps driving with the last
 acceleration and steering commands it received. Commanded accelerations above the documented
 \SI{1.5}{\metre\per\second\squared} are applied as given.
 
 \paragraph{Root Cause}
 \texttt{AccelVehicleRos2Input} has no command timeout. \texttt{AccelVehicle} does not clamp the
-commanded acceleration; \texttt{\_maxAccelerationInput} $= 1.5$ is used only by the keyboard and
+commanded acceleration; \texttt{\_\allowbreak{}maxAccelerationInput} $= 1.5$ is used only by the keyboard and
 G29 inputs. Measured on the Lexus, accelerations of \SI{+5.2}{\metre\per\second\squared} and
 \SI{-4.2}{\metre\per\second\squared} were achieved, and commands were tracked closely
 ($\num{-2.5} \rightarrow \num{-2.6}$, $\num{+1.5} \rightarrow \num{+1.47}$).
 
 \paragraph{Workaround}
-The commanding node must clamp commands to its own limits and brake on exit: \texttt{ego\_app}
+The commanding node must clamp commands to its own limits and brake on exit: \texttt{ego\_\allowbreak{}app}
 sends \SI{-3}{\metre\per\second\squared} on shutdown and initializes \texttt{rclpy} with
-\texttt{SignalHandlerOptions.NO}, so that this last command is still sent on \texttt{SIGINT}. A hard
+\texttt{SignalHandlerOptions.\allowbreak{}NO}, so that this last command is still sent on \texttt{SIGINT}. A hard
 crash still leaves the ego driving.
 
 \paragraph{Status}
@@ -969,20 +980,20 @@ Workaround. The durable fix, a watchdog in AWSIM that brakes when no command has
 period such as \SI{0.5}{\second}, has not been implemented.
 
 % ----------------------------------------------------------------------
-\subsection{Issue 17: Bag Loses \texttt{metadata.yaml} if Its Folder Moves During Recording}
+\subsection{Issue 17: Bag Loses \texttt{metadata.\allowbreak{}yaml} if Its Folder Moves During Recording}
 \label{sec:issue17}
 
 \paragraph{Symptom}
 \texttt{ros2 bag info} or a reader failed on a bag that was recorded while its parent folder was
 renamed or moved; in this case, the \texttt{cav-v2x} folder was moved into the AWSIM repository on
-2026-12-09 during a run. The \texttt{.db3} file was complete, but \texttt{metadata.yaml} was
+2026-12-09 during a run. The \texttt{.\allowbreak{}db3} file was complete, but \texttt{metadata.\allowbreak{}yaml} was
 missing.
 
 \paragraph{Root Cause}
 The recorder writes the database through an open file handle, which follows the move, but it
-writes \texttt{metadata.yaml} by path at shutdown, and the old path no longer exists. A recorder
+writes \texttt{metadata.\allowbreak{}yaml} by path at shutdown, and the old path no longer exists. A recorder
 terminated without \texttt{SIGINT} loses the file in the same way (see the note in
-\texttt{dev.sh} and Issue 11).
+\texttt{dev.\allowbreak{}sh} and Issue 11).
 
 \paragraph{Resolution}
 The index is rebuilt with the command in Listing~\ref{lst:i17-fix}. The workspace must not be moved
@@ -1047,9 +1058,9 @@ docker info | grep -A1 Runtimes
 
 In the Editor, a healthy scene reports 0 errors and, on entering Play mode, logs
 \texttt{ROS2 version: humble \ldots{} RMW: rmw\_cyclonedds\_cpp} and
-\texttt{RGL Version: 0.18.0}.
+\texttt{RGL Version: 0.\allowbreak{}18.\allowbreak{}0}.
 
-Under URP, the vehicle-light code of AWSIM sets \texttt{\_EmissiveColor} material properties that
+Under URP, the vehicle-light code of AWSIM sets \texttt{\_\allowbreak{}EmissiveColor} material properties that
 do not exist on URP shaders. These properties are specific to HDRP; the resulting messages are
 cosmetic and can safely be collapsed in the Console.
 
@@ -1058,13 +1069,13 @@ cosmetic and can safely be collapsed in the Console.
 \label{sec:conclusion}
 
 This note recorded the platform of the thesis testbed: AWSIM v2.0.1 with the Shinjuku map in Unity
-6000.0.61f1 under URP, ROS 2 Humble with \texttt{rmw\_cyclonedds\_cpp}, and the Autoware image
+6000.0.61f1 under URP, ROS 2 Humble with \texttt{rmw\_\allowbreak{}cyclonedds\_\allowbreak{}cpp}, and the Autoware image
 \texttt{latest-humble-runtime-cuda}, on a machine whose \SI{15}{\GiB} of RAM limits it to AWSIM
 plus one Autoware container. Seventeen issues were reported with their symptoms, root causes and
 remedies (Table~\ref{tab:issues}). Issues 03, 05, 07, 12, 13, 14 and 16 are handled by workarounds
 rather than by repairs of the underlying fault. The root cause of Issue 14 was not fully diagnosed,
 and the durable remedy for Issue 16, a command watchdog in AWSIM, has not been implemented. The
-latent \texttt{QuaternionD.ToAngleAxis} defect noted under Issue 09 remains unpatched. New platform
+latent \texttt{QuaternionD.\allowbreak{}ToAngleAxis} defect noted under Issue 09 remains unpatched. New platform
 problems will be added as further numbered issues.
 
 % ======================================================================
