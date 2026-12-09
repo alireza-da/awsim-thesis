@@ -11,6 +11,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/V2xStatus.msg"
   "msg/V2xIntent.msg"
   "msg/V2xTransmission.msg"
+  "msg/AttackLabel.msg"
   DEPENDENCIES builtin_interfaces geometry_msgs std_msgs
 )
 

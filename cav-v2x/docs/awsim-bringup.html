@@ -847,6 +847,85 @@ for p in m.pointLayer:
       </div>
     </div>
 
+    <div class="issue">
+      <div class="head"><span class="tag">15 · AWSIM control</span><span class="title">A volatile publisher never reaches the ego's control input</span></div>
+      <div class="rows">
+        <div class="row symptom"><div class="lbl">Symptom</div><div class="c">
+          <p>
+            Commands published on <code>/control/command/control_cmd</code> and <code>/control/command/gear_cmd</code>
+            have no effect; the ego doesn't move and no error is printed.
+          </p>
+        </div></div>
+        <div class="row cause"><div class="lbl">Cause</div><div class="c">
+          <p>
+            AWSIM's <code>AccelVehicleRos2Input</code> subscribes with reliable + TRANSIENT_LOCAL durability.
+            A publisher with the rclpy default (volatile) durability is incompatible, so DDS never matches them.
+          </p>
+        </div></div>
+        <div class="row fix"><div class="lbl">Fix</div><div class="c">
+          <p>
+            Publish both topics reliable + TRANSIENT_LOCAL (<code>ego_app</code> does). Send the gear command
+            (DRIVE) once; TRANSIENT_LOCAL latches it for the late-joining subscriber. Also make sure the scene's
+            <code>_autonomousInputComponent</code> points to <code>AccelVehicleRos2Input</code>
+            (guide, step 5A).
+          </p>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="issue">
+      <div class="head"><span class="tag">16 · AWSIM control</span><span class="title">AWSIM keeps applying the last control command forever, unclamped</span></div>
+      <div class="rows">
+        <div class="row symptom"><div class="lbl">Symptom</div><div class="c">
+          <p>
+            If the node publishing <code>control_cmd</code> dies, the ego keeps driving with the last
+            acceleration and steering it received. Commanded accelerations above the documented
+            1.5 m/s² are applied as given.
+          </p>
+        </div></div>
+        <div class="row cause"><div class="lbl">Cause</div><div class="c">
+          <p>
+            <code>AccelVehicleRos2Input</code> has no command timeout. <code>AccelVehicle</code> doesn't clamp the
+            commanded acceleration; <code>_maxAccelerationInput</code> = 1.5 is used only by the keyboard and G29
+            inputs. Measured on the Lexus: +5.2 / −4.2 m/s² achieved, and commands tracked closely
+            (−2.5 → −2.6, +1.5 → +1.47).
+          </p>
+        </div></div>
+        <div class="row fix"><div class="lbl">Workaround</div><div class="c">
+          <p>
+            The commanding node must clamp to its own limits and brake on exit: <code>ego_app</code> sends
+            −3 m/s² on shutdown, and initialises rclpy with <code>SignalHandlerOptions.NO</code> so that last
+            command still goes out on SIGINT. A hard crash still leaves the ego driving; the durable fix is a
+            watchdog in AWSIM (brake when no command for, say, 0.5 s).
+          </p>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="issue">
+      <div class="head"><span class="tag">17 · rosbag2</span><span class="title">A bag loses <code>metadata.yaml</code> if its folder moves during recording</span></div>
+      <div class="rows">
+        <div class="row symptom"><div class="lbl">Symptom</div><div class="c">
+          <p>
+            <code>ros2 bag info</code> or a reader fails on a bag recorded while its parent folder was renamed or
+            moved (here: the cav-v2x folder moved into the AWSIM repo on 2026-12-09, mid-run). The
+            <code>.db3</code> file is complete but <code>metadata.yaml</code> is missing.
+          </p>
+        </div></div>
+        <div class="row cause"><div class="lbl">Cause</div><div class="c">
+          <p>
+            The recorder writes the database through an open file handle, which follows the move, but it writes
+            <code>metadata.yaml</code> by path at shutdown, and the old path no longer exists. A recorder killed
+            without SIGINT loses it the same way (see the note in <code>dev.sh</code>).
+          </p>
+        </div></div>
+        <div class="row fix"><div class="lbl">Fix</div><div class="c">
+          <pre><code>./dev.sh ros2 bag reindex -s sqlite3 bags/&lt;bag_dir&gt;</code></pre>
+          <p>Don't move or rename the workspace while a launch is recording.</p>
+        </div></div>
+      </div>
+    </div>
+
   </section>
 
   <section>

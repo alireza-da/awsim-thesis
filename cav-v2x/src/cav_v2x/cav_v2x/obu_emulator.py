@@ -25,6 +25,9 @@ from autoware_perception_msgs.msg import PredictedObjects
 from .intent_policy import (CALIBRATED_ACCELERATION, CALIBRATED_DECELERATION, NominalEnvelopePolicy, PlanPolicy,
                             plan_from_predicted_object)
 
+# rosbag2 loses ~0.04-0.07% of /v2x/obu messages in dense runs (tools/check_attacks.py
+# "recorder loss"). Raising this depth to 1000 did not change that, so the loss is on the
+# recorder side; it is not the publisher history.
 V2X_QOS = QoSProfile(reliability=ReliabilityPolicy.RELIABLE, history=HistoryPolicy.KEEP_LAST, depth=100)
 
 

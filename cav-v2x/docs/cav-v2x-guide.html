@@ -101,7 +101,8 @@
           <tr><td class="k">2</td><td>V2X message package, OBU emulator, channel emulator, recorder</td><td><span class="pill done">Done</span></td></tr>
           <tr><td class="k">3</td><td>Honest two-vehicle baseline; numeric check of Wang's conflict charts</td><td><span class="pill done">Done</span></td></tr>
           <tr><td class="k">4</td><td>Attack injector (VeReMi set + conflicting intent), ground-truth labels</td><td><span class="pill wip">In progress</span></td></tr>
-          <tr><td class="k">5</td><td>Trust module, adaptive charts, comparison against a plausibility baseline</td><td><span class="pill todo">Planned</span></td></tr>
+          <tr><td class="k">5</td><td>Connected ego: closed loop on Wang's charts (the trusting baseline), honest and attacked runs</td><td><span class="pill wip">In progress</span></td></tr>
+          <tr><td class="k">6</td><td>Trust module, adaptive charts, comparison against a plausibility baseline</td><td><span class="pill todo">Planned</span></td></tr>
         </tbody>
       </table>
     </div>
@@ -840,6 +841,107 @@ AWSIM → CAV V2X → Add Actor State Publisher      # adds GameObject "CavV2X",
           <li><strong>rosbag2 loses 0.04–0.07% of <code>/v2x/obu</code></strong> in dense runs: a few messages at a time, at a few instants. The injector did receive them (it forwarded them), and <code>/v2x/tx</code> and the labels are complete. Raising the publisher's history depth from 100 to 1000 did not change it, so the loss is on the recorder side. The validator counts these as "recorder loss" (must stay under 0.1%), separate from "altered". Bring-up Issue 14.</li>
           <li><strong>ROS message fields reject ints</strong> (<code>The 'x' field must be of type 'float'</code>). A test-helper bug, not an injector bug.</li>
           <li><strong>The Unity Editor had closed between sessions,</strong> leaving <code>Temp/UnityLockfile</code>. It was relaunched with the corrected <code>pgrep -x</code> check (Issue 04).</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="head"><span class="num">05</span><span class="title">Connected ego — part A: closed loop through Autoware's control interface</span><span class="pill done">Done</span></div>
+      <div class="body">
+        <p>
+          Until now nothing listened on <code>/v2x/rx/ego/*</code>, so the ego was not a connected vehicle.
+          <code>ego_app</code> is the paper's ego, the <strong>trusting baseline</strong> the thesis must beat.
+          It reads only received claims plus its own localisation, runs Wang's charts against every
+          neighbour, and drives the Lexus through AWSIM's stock Autoware control topics. The user chose
+          this path over extending the custom C# <code>EgoRouteDriver</code>.
+        </p>
+        <pre><code>/v2x/rx/ego/{status,intent} ─► ego_app ─► /control/command/control_cmd  (autoware_control_msgs/Control)
+own entry of /awsim/ground_truth/actors ─┘    ├─► /control/command/gear_cmd     (DRIVE, latched)
+                                             └─► /cav/ego/decision            (JSON per tick)
+
+./dev.sh ros2 launch cav_v2x testbed.launch.py record:=true      # ego_app:=false disables the ego
+./dev.sh python3 tools/ego_route.py bags/testbed_&lt;stamp&gt;          # lanelet ids actually driven</code></pre>
+
+        <h3>What was added (<code>src/cav_v2x</code>)</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>File</th><th>What</th></tr></thead>
+            <tbody>
+              <tr><td class="k">controller.py</td><td>Wang (35)–(39): merge ahead = a_max; merge behind = arrive at the zone edge at t<sub>q1</sub>. Adds HOLD (stop at the edge) when (23) gives no decision; t<sub>q1</sub> = ∞ → stop.</td></tr>
+              <tr><td class="k">neighbors.py</td><td>Receiver-side claim table: newest status/intent per claimed sender, gap / not-newer / malformed counters, dead reckoning, intent validity window.</td></tr>
+              <tr><td class="k">route.py</td><td><code>EgoRoute</code> (lanelet sequence + arc length); every branch a remote may take within the horizon; encounters → Wang (r₁, s₁, r₂, s₂) per zone.</td></tr>
+              <tr><td class="k">tracking.py</td><td>Pure-pursuit steering plus cruise-speed P control along the lanelet centre line.</td></tr>
+              <tr><td class="k">ego_app.py</td><td>The node. 20 Hz on sim time: fresh neighbours → lane match → <code>classify()</code> → <code>command()</code> per pair; the lowest acceleration wins.</td></tr>
+              <tr><td class="k">tools/ego_route.py</td><td>Prints the lanelet ids the ego drove in a bag, for <code>route_lanelets</code>.</td></tr>
+              <tr><td class="k">config/testbed.yaml</td><td>New <code>ego_app</code> section (below).</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Design decisions</h3>
+        <ul>
+          <li><strong>Applied acceleration = min(cruise, chart command).</strong> During merge-ahead the ego applies a_max up to v_max and overrides the corner speed, since Wang's merge-ahead assumes full throttle.</li>
+          <li><strong>Tracking:</strong> lookahead 4 m + 0.4 s·v. The old <code>EgoRouteDriver</code> used 6 m + 0.6 s and cut a 10 m-radius corner by 1.4 m; this one cuts it by 0.7 m. Corner speed 4.5 m/s, cruise 8 m/s, ramp to 0 over the last 18 m.</li>
+          <li><strong>Fail safe:</strong> off route for more than <code>arc_hold_s</code> = 1 s, or on shutdown, brake at <code>fail_brake</code> = −3 m/s². rclpy is initialised with <code>SignalHandlerOptions.NO</code> so the final brake is still sent on SIGINT. Through brief lane-match losses the route arc is dead-reckoned on the ego's own speed.</li>
+          <li><strong>Publishers are reliable + TRANSIENT_LOCAL</strong>, because AWSIM's <code>AccelVehicleRos2Input</code> subscribes that way; a volatile publisher never matches (bring-up Issue 15).</li>
+          <li><strong>Scene:</strong> in <code>AutowareSimulationURPDense.unity</code> the ego's <code>_autonomousInputComponent</code> now points to <code>AccelVehicleRos2Input</code> instead of <code>EgoRouteDriver</code>. The URPDemo scene still uses <code>EgoRouteDriver</code>.</li>
+        </ul>
+
+        <h3>Parameters (<code>ego_app</code>)</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Parameter</th><th>Value</th><th>Note</th></tr></thead>
+            <tbody>
+              <tr><td class="k">route_lanelets</td><td>255, 456, 281, 284, 383, 227, 230, 361, 109, 111, 345, 15, 18, 440</td><td>615 m; the ego spawns stopped on 255</td></tr>
+              <tr><td class="k">ego_a_min / ego_a_max / ego_v_max</td><td>−4 / 2.5 / 8</td><td>Within the measured limits (below)</td></tr>
+              <tr><td class="k">rate_hz</td><td>20</td><td>Also the steering rate</td></tr>
+              <tr><td class="k">arc_hold_s / fail_brake</td><td>1 s / −3 m/s²</td><td>Fail safe</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Measured ego limits</h3>
+        <ul>
+          <li>AWSIM's <code>AccelVehicle</code> does <strong>not</strong> clamp a commanded acceleration. <code>_maxAccelerationInput</code> = 1.5 applies only to the keyboard and G29 inputs.</li>
+          <li>The Lexus achieved <strong>+5.2 / −4.2 m/s²</strong>. Commands are tracked closely: −2.5 → −2.6, +1.5 → +1.47 m/s².</li>
+        </ul>
+
+        <h3>Verified</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Check</th><th>Result</th></tr></thead>
+            <tbody>
+              <tr><td>pytest (whole package)</td><td>83 passed</td></tr>
+              <tr><td>Unity compile</td><td>0 <code>error CS</code></td></tr>
+              <tr><td>Closed-loop run, bag <code>testbed_20261209_112150</code></td><td>Full 615 m route in 89 s; lateral error median 0.05 m; no deadlock</td></tr>
+              <tr><td>Decisions in that run</td><td>2,358 free, 306 merge_behind, 97 merge_ahead</td></tr>
+              <tr><td>Yield</td><td>One 1.2 s merge-behind yield to npc28 at arc 556 m, braking at −4 m/s²</td></tr>
+              <tr><td>Shutdown brake</td><td>Launch stopped at sim t = 32.0 s; last <code>control_cmd</code> −3.0; ego 7.9 → 0 m/s in about 3 s</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Known limits</h3>
+        <ul>
+          <li><strong>Deadlock behind a stopped remote</strong> (seen once, fresh Play, old a_max 1.5): npc8 stood about 29 m before the 454/456 → 281 merge. Its honest released-plan intent still allows about 4 m/s², so P stayed yellow, t<sub>q1</sub> = ∞, and the ego held 1 m before the zone indefinitely. Traffic lights and right of way are not modelled. Not yet re-tested with a_max 2.5.</li>
+          <li><strong>AWSIM holds the last <code>control_cmd</code> forever.</strong> Only a clean <code>ego_app</code> exit brakes the ego; a hard crash leaves it driving (bring-up Issue 16). Marked in the code as a shortcut.</li>
+          <li>No car-following: a remote on the ego's own lane produces no conflict zone.</li>
+          <li>Each pair is analysed alone and the lowest command wins; incompatible pairs are flagged, not resolved.</li>
+        </ul>
+
+        <h3>Problems hit</h3>
+        <ul>
+          <li><strong>Wrong lanelets from <code>tools/ego_route.py</code>:</strong> it reported a [17, 435] segment driven by the old waypoint driver, which was cutting between the parallel lanes 17 and 18 in the right turn into 440. The new tracker follows 18.</li>
+          <li><strong>"Restore Autoware Input" menu failed</strong> with "No stored original input", so the scene YAML was patched directly (<code>AccelVehicleRos2Input</code>, fileID 6056376858615372094).</li>
+          <li><strong><code>obu_emulator</code> dies on launch SIGINT</strong> with <code>RuntimeError: Unable to convert call argument to Python object</code>: a <code>take()</code> racing shutdown. Harmless. Fixed in <code>ego_app</code>, not yet in the other nodes.</li>
+          <li><strong>The code folder was moved mid-recording</strong> (into the AWSIM repo) and the bag lost <code>metadata.yaml</code>. Recovered with <code>ros2 bag reindex</code> (bring-up Issue 17).</li>
+        </ul>
+
+        <h3>Next in step 5</h3>
+        <ul>
+          <li><strong>C. Honest closed loop:</strong> a validator plus seeded runs reporting actual conflicts, minimum separation and TTC, decision mix, maneuver times, status-only vs intent.</li>
+          <li><strong>D. Attacked runs with the trusting ego:</strong> intent_shift, const_pos_offset, ghost_sybil at 10% and 30% attackers. This is the "no defence" row of the results.</li>
+          <li><strong>E. Multiple receivers:</strong> an inbox for every present station, needed for equivocation, local consensus and GNN edges.</li>
         </ul>
       </div>
     </div>

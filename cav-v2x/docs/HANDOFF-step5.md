@@ -9,6 +9,12 @@ may disappear.
 
 Everything in section 4 is **untested**. Nothing has been compiled, built or run.
 
+> **Status update, 2026-12-09 (later):** sections 5.A and 5.B are done. Step 5a is installed and
+> verified closed-loop, driving through AWSIM's Autoware control topics instead of `EgoRouteDriver`.
+> The ego limits were measured and caveat 1 is resolved: merge-ahead overrides the corner speed.
+> The record of this work is the guide, step 05 part A, and bring-up Issues 15–17. Next are 5.C–E.
+> Section 4's description of `EgoRouteDriver` and `/cav/ego/accel_cmd` is superseded.
+
 ---
 
 ## 1. The project

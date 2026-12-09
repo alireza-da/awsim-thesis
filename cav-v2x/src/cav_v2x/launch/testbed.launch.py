@@ -1,10 +1,14 @@
-"""V2X testbed: OBU emulator + channel emulator, optionally recording a bag.
+"""V2X testbed: OBU emulator -> attack injector -> channel emulator, optionally recording a bag.
 
-    ros2 launch cav_v2x testbed.launch.py
+    ros2 launch cav_v2x testbed.launch.py                       # honest baseline
     ros2 launch cav_v2x testbed.launch.py record:=true
+    ros2 launch cav_v2x testbed.launch.py attack:=const_pos_offset attacker_fraction:=0.3 record:=true
     ros2 launch cav_v2x testbed.launch.py config:=/ws/my_experiment.yaml
 
-AWSIM must be in Play: both nodes run on simulation time from /clock.
+attack / attacker_fraction / attackers override the config file. Attack names:
+cav_v2x.attacks.CATALOGUE. Bag directories are named after the attack.
+
+AWSIM must be in Play: all nodes run on simulation time from /clock.
 """
 import os
 from datetime import datetime
@@ -13,7 +17,8 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, ExecuteProcess
 from launch.conditions import IfCondition
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import LaunchConfiguration, PythonExpression
+from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.actions import Node
 
 # Everything an experiment needs to be re-evaluated offline.
@@ -23,14 +28,25 @@ RECORD_TOPICS = r"^/(clock|awsim/ground_truth/(actors|plans)|v2x/.*|vehicle/stat
 def generate_launch_description():
     default_config = os.path.join(get_package_share_directory("cav_v2x"), "config", "testbed.yaml")
     config = LaunchConfiguration("config")
-    bag_dir = os.path.join(os.getcwd(), "bags", datetime.now().strftime("testbed_%Y%m%d_%H%M%S"))
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    bag_dir = PythonExpression(["'", os.path.join(os.getcwd(), "bags", "testbed_"), stamp, "' + ('' if '",
+                                LaunchConfiguration("attack"), "' in ('', 'none') else '_' + '",
+                                LaunchConfiguration("attack"), "')"])
 
     common = {"use_sim_time": True}
+    attack_overrides = {
+        "attack": LaunchConfiguration("attack"),
+        "attacker_fraction": ParameterValue(LaunchConfiguration("attacker_fraction"), value_type=float),
+    }
     return LaunchDescription([
         DeclareLaunchArgument("config", default_value=default_config),
         DeclareLaunchArgument("record", default_value="false"),
+        DeclareLaunchArgument("attack", default_value="none"),
+        DeclareLaunchArgument("attacker_fraction", default_value="0.0"),
         Node(package="cav_v2x", executable="obu_emulator", name="obu_emulator",
-             parameters=[config, common], output="screen"),
+             parameters=[config, common, {"tx_topic": "/v2x/obu"}], output="screen"),
+        Node(package="cav_v2x", executable="attack_injector", name="attack_injector",
+             parameters=[config, common, attack_overrides], output="screen"),
         Node(package="cav_v2x", executable="channel_emulator", name="channel_emulator",
              parameters=[config, common], output="screen"),
         ExecuteProcess(

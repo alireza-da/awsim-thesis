@@ -21,3 +21,23 @@ channel_emulator:
     delay_mean: 0.005           # s
     delay_jitter: 0.002         # s, uniform +/-
     seed: 0
+
+# Attacks (step 4). "none" = honest pass-through; every transmission is still labelled.
+attack_injector:
+  ros__parameters:
+    attack: none                # see cav_v2x/attacks.py CATALOGUE; launch arg attack:= overrides
+    attackers: [""]             # explicit station names, e.g. ["npc12"]; "" = none
+    attacker_fraction: 0.0      # each NPC is an attacker with this probability (seeded, launch arg overrides)
+    start_after_s: 0.0
+    receivers: ["ego"]          # keep equal to channel_emulator receivers (equivocation targets them)
+    seed: 0
+    attack_params:              # defaults in cav_v2x/attacks.py AttackParams
+      pos_offset: [25.0, 0.0]
+      speed_offset: 8.0
+      replay_delay_s: 2.0
+      delay_s: 2.0
+      ghosts: 3
+      ghost_spacing: 12.0
+      intent_speed_shift: -4.0
+      intent_accel_shift: -1.5
+      equivocation_shift: 4.0

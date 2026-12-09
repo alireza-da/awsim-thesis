@@ -13,7 +13,8 @@ import math
 
 KIND_EGO = 1
 KIND_NPC = 2
-_KIND_NAMES = {KIND_EGO: "ego", KIND_NPC: "npc"}
+KIND_GHOST = 3          # Sybil identities forged by the attack injector; no physical vehicle
+_KIND_NAMES = {KIND_EGO: "ego", KIND_NPC: "npc", KIND_GHOST: "ghost"}
 _ID_MASK = 0xFFFFFF
 
 
@@ -38,9 +39,10 @@ def station_name(sid: int) -> str:
 def parse_station_name(name: str) -> int:
     if name == "ego":
         return station_id(KIND_EGO, 0)
-    if name.startswith("npc") and name[3:].isdigit():
-        return station_id(KIND_NPC, int(name[3:]))
-    raise ValueError(f"unrecognised station name {name!r} (expected 'ego' or 'npc<N>')")
+    for kind, prefix in ((KIND_NPC, "npc"), (KIND_GHOST, "ghost")):
+        if name.startswith(prefix) and name[len(prefix):].isdigit():
+            return station_id(kind, int(name[len(prefix):]))
+    raise ValueError(f"unrecognised station name {name!r} (expected 'ego', 'npc<N>' or 'ghost<N>')")
 
 
 def decode_object_id(uuid_bytes) -> int:
