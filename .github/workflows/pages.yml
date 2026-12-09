@@ -37,7 +37,7 @@ jobs:
       - name: Assemble the site
         run: |
           mkdir -p _site/reports _site/charts
-          cp -r pages/index.html pages/styles.css pages/tokens.css pages/base.css pages/figures _site/
+          cp -r pages/index.html pages/styles.css pages/tokens.css pages/base.css pages/figures pages/images _site/
           cp cav-v2x/docs/reports/*.pdf _site/reports/
           cp cav-v2x/docs/figures/*.png _site/charts/
       - uses: actions/upload-pages-artifact@v3
