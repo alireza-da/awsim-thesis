@@ -71,7 +71,7 @@
 \maketitle
 
 \begin{abstract}
-Conflict analysis for cooperative maneuvering with status and intent sharing over vehicle-to-everything (V2X) communication assumes that every received message is honest. This report documents a testbed built for a thesis that drops this assumption for connected autonomous vehicles (CAVs). The testbed extends the AWSIM simulator with ground-truth publishers for every actor and for the plans of non-player character (NPC) vehicles. It adds a Robot Operating System 2 (ROS 2) layer with emulated on-board units (OBUs), a per-receiver channel emulator, an attack injector that labels every transmission with ground truth, and a connected ego vehicle that acts on the conflict charts through the Autoware control interface of the simulator. The conflict analysis was verified against direct simulation of its underlying model with 0 disagreements in 4000 states and 0 counterexamples in \num{28400} trials. On honest urban traffic, no red chart claim was contradicted under the measured limits; in dense traffic, all 111 contradictions under a braking limit of \SI{-3.5}{\metre\per\second\squared} were honest emergency stops. An honest intent derived from the NPC plans was broken in \SI{6.9}{\percent} of cases and reduced the undecided (yellow) share of merge-ahead states from \SI{56.4}{\percent} to \SI{33.6}{\percent}. An intent-shift attack with \SI{30}{\percent} attackers produced lures, in which merging ahead falsely appeared guaranteed, in \SI{11.0}{\percent} of the evaluated states and no blocks. In closed loop, the ego vehicle completed a \SI{615}{\metre} route in \SI{89}{\second}; in eight honest runs in dense traffic it took part in 88 interactions without a conflict, and four runs stalled behind a red light. Attacked closed-loop experiments and the trust module remain future work.
+Conflict analysis for cooperative maneuvering with status and intent sharing over vehicle-to-everything (V2X) communication assumes that every received message is honest. This report documents a testbed built for a thesis that drops this assumption for connected autonomous vehicles (CAVs). The testbed extends the AWSIM simulator with ground-truth publishers for every actor and for the plans of non-player character (NPC) vehicles. It adds a Robot Operating System 2 (ROS 2) layer with emulated on-board units (OBUs), a per-receiver channel emulator, an attack injector that labels every transmission with ground truth, and a connected ego vehicle that acts on the conflict charts through the Autoware control interface of the simulator. The conflict analysis was verified against direct simulation of its underlying model with 0 disagreements in 4000 states and 0 counterexamples in \num{28400} trials. On honest urban traffic, no red chart claim was contradicted under the measured limits; in dense traffic, all 111 contradictions under a braking limit of \SI{-3.5}{\metre\per\second\squared} were honest emergency stops. An honest intent derived from the NPC plans was broken in \SI{6.9}{\percent} of cases and reduced the undecided (yellow) share of merge-ahead states from \SI{56.4}{\percent} to \SI{33.6}{\percent}. An intent-shift attack with \SI{30}{\percent} attackers produced lures, in which merging ahead falsely appeared guaranteed, in \SI{11.0}{\percent} of the evaluated states and no blocks. In closed loop, the ego vehicle completed a \SI{615}{\metre} route in \SI{89}{\second}; in eight honest runs in dense traffic it took part in 88 interactions without a conflict, but four runs stalled behind a red light. With traffic-signal states received over vehicle-to-infrastructure (V2I) communication, all eight runs completed, with 248 interactions, no conflicts and no red-light violations. Attacked closed-loop experiments and the trust module remain future work.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -88,7 +88,7 @@ The MSc thesis \emph{Proposing a model for enhancing fault tolerance in connecte
 
 This report documents that testbed. It was obtained by turning a single-vehicle installation of the AWSIM simulator~\cite{awsim} (version 2.0.1, Unity~\cite{unity6} 6000.0.61f1, Universal Render Pipeline (URP), Shinjuku map) into an environment in which vehicles share status and intent over a simulated V2X channel, including Byzantine senders, for the evaluation of trust-weighted conflict analysis. The V2X layer runs on the Robot Operating System 2 (ROS 2)~\cite{macenski2022ros2}, distribution Humble. The report is derived from the living build guide of the testbed, which is updated as each step is completed; Table~\ref{tab:progress} gives the state of the seven steps at this revision.
 
-The report presents the architecture of the testbed and the reasons for its main decisions (Section~\ref{sec:arch}); the implementation of steps 0 to 5A, including the problems encountered (Section~\ref{sec:impl}); and the verification of each step, which includes a numerical verification of the conflict analysis of~\cite{wang2023conflict}, a measurement of how honest simulated traffic relates to it, and a first measurement of the impact of attacks on the charts (Section~\ref{sec:results}). Section~\ref{sec:background} gives the background and related work, Section~\ref{sec:limits} the known limitations and the next steps, and Section~\ref{sec:conclusion} concludes. The appendices give the commands, software environment and parameters needed to reproduce the results.
+The report presents the architecture of the testbed and the reasons for its main decisions (Section~\ref{sec:arch}); the implementation of steps 0 to 5C, including the problems encountered (Section~\ref{sec:impl}); and the verification of each step, which includes a numerical verification of the conflict analysis of~\cite{wang2023conflict}, a measurement of how honest simulated traffic relates to it, and a first measurement of the impact of attacks on the charts (Section~\ref{sec:results}). Section~\ref{sec:background} gives the background and related work, Section~\ref{sec:limits} the known limitations and the next steps, and Section~\ref{sec:conclusion} concludes. The appendices give the commands, software environment and parameters needed to reproduce the results.
 
 Platform problems met while bringing up AWSIM and Autoware on Linux are recorded in a companion technical note~\cite{davoodi2026platform}. This report refers to them by their stable issue numbers (Issue~04 to Issue~17).
 
@@ -238,6 +238,7 @@ Topic & Type or content & Publisher $\rightarrow$ consumer & Rate \\
 \texttt{/\allowbreak{}v2x/\allowbreak{}rx/\allowbreak{}<receiver>/\allowbreak{}intent} & \texttt{V2xIntent} & \texttt{channel\_\allowbreak{}emulator} $\rightarrow$ receiver & -- \\
 \texttt{/\allowbreak{}control/\allowbreak{}command/\allowbreak{}control\_\allowbreak{}cmd} & \texttt{autoware\_\allowbreak{}control\_\allowbreak{}msgs/\allowbreak{}Control} & \texttt{ego\_\allowbreak{}app} $\rightarrow$ \texttt{AccelVehicleRos2Input} (AWSIM) & \SI{20}{\hertz} \\
 \texttt{/\allowbreak{}control/\allowbreak{}command/\allowbreak{}gear\_\allowbreak{}cmd} & \texttt{DRIVE}, latched & \texttt{ego\_\allowbreak{}app} $\rightarrow$ AWSIM & -- \\
+\texttt{/\allowbreak{}v2x/\allowbreak{}traffic\_\allowbreak{}signals} & \texttt{autoware\_\allowbreak{}perception\_\allowbreak{}msgs/\allowbreak{}TrafficLightGroupArray}; colors only, no timing & AWSIM V2I $\rightarrow$ \texttt{ego\_\allowbreak{}app} (trusted) & approx. \SI{10}{\hertz} \\
 \texttt{/\allowbreak{}cav/\allowbreak{}ego/\allowbreak{}decision} & JSON, one per tick & \texttt{ego\_\allowbreak{}app} $\rightarrow$ recorder & \SI{20}{\hertz} \\
 \bottomrule
 \end{tabularx}
@@ -641,6 +642,39 @@ where $a_{\mathrm{cruise}}$ is the command of the cruise controller and $a_{\mat
 \item The code folder was moved into the AWSIM repository during a recording, and the bag lost its \texttt{metadata.\allowbreak{}yaml}. It was recovered with \texttt{ros2 bag reindex} (Issue~17).
 \end{itemize}
 
+\subsection{Step 5C: Signal Awareness Through V2I}
+\label{sec:impl-signals}
+
+The honest closed-loop runs without signal information (Section~\ref{sec:res-step5c}) stalled in four of eight runs because a remote waiting at its own red light keeps the merge-ahead chart yellow. AWSIM already contained a vehicle-to-infrastructure (V2I) publisher, but it was disabled in the Dense scene. Setting \texttt{\_\allowbreak{}useV2i} from 0 to 1 in \texttt{AutowareSimulationURPDense.\allowbreak{}unity} makes AWSIM publish \texttt{/\allowbreak{}v2x/\allowbreak{}traffic\_\allowbreak{}signals} (\texttt{autoware\_\allowbreak{}perception\_\allowbreak{}msgs/\allowbreak{}TrafficLightGroupArray}) at approximately \SI{10}{\hertz}, measured with \texttt{ros2 topic hz}. Each group id is the id of a Lanelet2~\cite{poggenhans2018lanelet2} traffic-light regulatory element. The message carries the lit colors and shapes, but no timing, for every light within \SI{150}{\metre} of the ego (field \texttt{\_\allowbreak{}egoDistanceToTrafficSignals}). The standard V2X message for this information is the signal phase and timing (SPaT) message of SAE J2735~\cite{sae_j2735}, which also carries timing. Table~\ref{tab:files5c} lists the changes.
+
+\begin{table*}[!t]
+\caption{Changes for Signal Awareness in Step 5C (\texttt{src/\allowbreak{}cav\_\allowbreak{}v2x} Unless Stated; Not Yet Committed at This Revision)}
+\label{tab:files5c}
+\centering
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}L{3.4cm}Y@{}}
+\toprule
+File & Change \\
+\midrule
+\texttt{signals.\allowbreak{}py} (new) & Pure functions. \texttt{aspect()} maps the lit (color, shape) elements of a group to go, amber or stop for the turn direction of a lane; a green turn arrow overrides a red circle. \texttt{can\_\allowbreak{}stop(v, d, decel)} tells whether a vehicle at speed $v$ can stop within distance $d$. \\
+\texttt{lanemap.\allowbreak{}py} & Every lane gets \texttt{stops}, a list of (traffic-light id, stop-line arc). In the Shinjuku map the stop line lies at arc 0 of the junction lanelet; 282 lanelets have one. \\
+\texttt{route.\allowbreak{}py} & \texttt{EgoRoute.\allowbreak{}stops}; \texttt{Encounter.\allowbreak{}stops} holds the stop lines on the path of the remote between its front and the conflict zone. \\
+\texttt{ego\_\allowbreak{}app.\allowbreak{}py} & The three rules below, with the parameters \texttt{use\_\allowbreak{}signals} (true), \texttt{signal\_\allowbreak{}max\_\allowbreak{}age\_\allowbreak{}s} (\SI{1.0}{\second}), \texttt{amber\_\allowbreak{}decel} (\SI{3.0}{\metre\per\second\squared}) and \texttt{signal\_\allowbreak{}margin\_\allowbreak{}m} (\SI{1.0}{\metre}). \\
+\texttt{tools/\allowbreak{}check\_\allowbreak{}closed\_\allowbreak{}loop.\allowbreak{}py} & Red runs (the front of the ego crosses a route stop line while V2I shows stop for its turn) and amber crossings, counted separately. A deadlock is now a standstill of \SI{20}{\second} or more that is not a wait at the own signal of the ego. Route completion and red runs are checked per bag. \\
+\texttt{test/\allowbreak{}test\_\allowbreak{}signals.\allowbreak{}py} (new) & Unit tests; the whole package gives 86 passed. \\
+\texttt{Autoware\allowbreak{}Simulation\allowbreak{}URPDense.\allowbreak{}unity} (Unity) & \texttt{\_\allowbreak{}useV2i}: 0 $\rightarrow$ 1. \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+The ego applies three rules.
+\begin{enumerate}
+\item \emph{Own signal.} The ego stops at its own red light if it can stop at $|a_{\mathrm{min}}| = \SI{4}{\metre\per\second\squared}$, and at amber if it can stop at \SI{3}{\metre\per\second\squared}; otherwise it proceeds. The stop uses the stop controller, and the decision is logged as \texttt{signal\_\allowbreak{}stop}.
+\item \emph{Remote at red.} A remote that faces red and can still stop before its stop line at $|a_{\mathrm{min,remote}}| = \SI{3.5}{\metre\per\second\squared}$ is assumed not to enter while red. Its encounter is skipped and counted as \texttt{red\_\allowbreak{}remote}.
+\item \emph{Diverging lanes.} Lanes that split from a common lanelet (for example 345 and 483 from 111) overlap at the split, so the charts made the ego yield to a car \emph{behind} it on the shared approach (seed 1, npc36, $r_1 = \SI{87}{\metre}$ against $r_2 = \SI{55}{\metre}$). Such an encounter is now skipped when $r_1 > r_2$ and counted as \texttt{diverge\_\allowbreak{}behind}. The code marks this as a shortcut: it assumes that the remote arrives through the shared predecessor.
+\end{enumerate}
+V2I is treated as trusted infrastructure. Rule~2 is a traffic-law assumption about honest drivers: a remote that runs a red light, or that lies in its status, breaks it. This matters for the threat model of steps 5D and 5H.
+
 % =====================================================================
 \section{Verification and Results}
 \label{sec:results}
@@ -1024,7 +1058,7 @@ Shutdown brake (separate run, bag \texttt{a6\_\allowbreak{}ctrl}) & Launch stopp
 \end{tabularx}
 \end{table}
 
-\subsection{Step 5C: Honest Closed Loop}
+\subsection{Step 5C, Part 1: Honest Closed Loop Without Signals}
 \label{sec:res-step5c}
 
 \subsubsection{Method}
@@ -1052,7 +1086,7 @@ All runs used the Dense scene (\texttt{AutowareSimulationURPDense.\allowbreak{}u
 Table~\ref{tab:c5runs} gives the per-run results. Over all eight runs there were 88 interactions and no conflicts. The minimum PET was \SI{0.45}{\second} and its 10th percentile \SI{4.25}{\second}; nine interactions were close. The ego delay per contested zone had a median of \SI{0.0}{\second} and a maximum of \SI{17.7}{\second}. Of the decision ticks, \SI{66.0}{\percent} were free, \SI{1.3}{\percent} merge ahead and \SI{32.6}{\percent} merge behind; one tick was hold, and no tick was off route or incompatible. The validator reported 12 of 16 checks passed. All four failures concern liveness (route not completed); none concerns safety.
 
 \begin{table*}[!t]
-\caption{Honest Closed-Loop Runs of the Trusting Ego (Step 5C, Dense Scene, \SI{110}{\second} per Run)}
+\caption{Honest Closed-Loop Runs of the Trusting Ego Without Signals (Step 5C, Part 1, Dense Scene, \SI{110}{\second} per Run)}
 \label{tab:c5runs}
 \centering
 \footnotesize
@@ -1080,6 +1114,46 @@ The decision logs of the four incomplete runs showed that every failure occurred
 \subsubsection{Closest Interaction}
 The smallest PET (\SI{0.45}{\second}, seed 3 with intents) occurred between the ego on lanelet 227 and npc1 on lanelet 3002163, at a minimum center distance of \SI{7.4}{\metre}. The ego was in the green set of $Q$ throughout and followed the merge-behind controller of~\cite[Eqs.~(37)--(39)]{wang2023conflict}, which by design arrives at the edge of the zone exactly at $t_{q1}$. A near-zero PET is therefore a property of the controller of~\cite{wang2023conflict}, not a defect of the implementation. That a time margin on $t_{q1}$ would widen it is an inference that has not been tested.
 
+\subsection{Step 5C, Part 2: Honest Closed Loop With Signal Awareness}
+\label{sec:res-step5c2}
+
+\subsubsection{Conditions}
+The conditions were those of part~1 (Section~\ref{sec:res-step5c}) with V2I enabled and signal awareness on (Section~\ref{sec:impl-signals}), and with \SI{300}{\second} per run. The traffic seed was set to 1, 2, 3 and 4 for one run each and reset to 0 afterwards. Each seed was run with intents and status only. The bags are \texttt{bags/c5w\_\allowbreak{}seed\{1..4\}\_\allowbreak{}\{intent,status\}} (approximately \SI{430}{\mega\byte} each); they supersede an intermediate set \texttt{c5v\_\allowbreak{}*} of \SI{170}{\second} runs, which proved too short. Listing~\ref{lst:c5w} gives the command.
+
+\begin{lstlisting}[caption={Evaluation of the signal-aware closed-loop runs (step 5C, part 2).},label={lst:c5w}]
+./dev.sh python3 tools/check_closed_loop.py \
+    bags/c5w_seed*_intent bags/c5w_seed*_status
+\end{lstlisting}
+
+\subsubsection{Results}
+Table~\ref{tab:c5wruns} gives the per-run results. The validator passed 24 of 24 checks. Over all eight runs there were 248 interactions and no conflicts; nine were close. The minimum PET was \SI{0.40}{\second} and its 10th percentile \SI{12.84}{\second}. The ego delay per contested zone had a median of \SI{0.3}{\second} and a maximum of \SI{40.3}{\second}. There were no red runs and one amber crossing. Of the decision ticks, \SI{62.0}{\percent} were free, \SI{33.1}{\percent} \texttt{signal\_\allowbreak{}stop}, \SI{3.8}{\percent} merge behind, \SI{0.6}{\percent} merge ahead and \SI{0.6}{\percent} hold; one tick was incompatible.
+
+\begin{table*}[!t]
+\caption{Signal-Aware Closed-Loop Runs of the Trusting Ego (Step 5C, Part 2, Dense Scene, \SI{300}{\second} per Run)}
+\label{tab:c5wruns}
+\centering
+\footnotesize
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+Seed & Mode & Route completed (time) & Longest non-signal standstill & Interactions & Close & Conflicts & Min.\ PET / red runs \\
+\midrule
+1 & intent & yes (\SI{150}{\second}) & \SI{0.0}{\second} & 29 & 1 & 0 & \SI{4.20}{\second} / 0 \\
+2 & intent & yes (\SI{155}{\second}) & \SI{1.9}{\second} & 30 & 2 & 0 & \SI{1.30}{\second} / 0 (1 amber) \\
+3 & intent & yes (\SI{150}{\second}) & \SI{0.0}{\second} & 32 & 1 & 0 & \SI{2.50}{\second} / 0 \\
+4 & intent & yes (\SI{150}{\second}) & \SI{0.0}{\second} & 34 & 1 & 0 & \SI{2.45}{\second} / 0 \\
+1 & status & yes (\SI{150}{\second}) & \SI{11.1}{\second} & 27 & 0 & 0 & \SI{11.00}{\second} / 0 \\
+2 & status & yes (\SI{150}{\second}) & \SI{0.2}{\second} & 26 & 0 & 0 & \SI{11.40}{\second} / 0 \\
+3 & status & yes (\SI{192}{\second}) & \SI{11.7}{\second} & 41 & 3 & 0 & \SI{0.40}{\second} / 0 \\
+4 & status & yes (\SI{150}{\second}) & \SI{0.0}{\second} & 29 & 1 & 0 & \SI{2.50}{\second} / 0 \\
+\midrule
+\multicolumn{4}{@{}l}{Total} & 248 & 9 & 0 & \SI{0.40}{\second} / 0 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsubsection{Comparison With Part 1}
+Without signal information, four of eight runs deadlocked at the junction of lanelet 345; with it, none did. The route time grew from approximately \SI{80}{\second} to approximately \SI{150}{\second} because of waits at red lights. In the intermediate runs the ego waited at three lights: about \SI{24}{\second} at light 1489, and about \SI{37}{\second} at each of lights 1516 and 1532, where it stopped at amber and then waited through the red phase. That these waits follow a fixed signal cycle of AWSIM is an inference; the cycle times in the scene were not checked.
+
 % =====================================================================
 \section{Limitations and Future Work}
 \label{sec:limits}
@@ -1088,9 +1162,11 @@ The smallest PET (\SI{0.45}{\second}, seed 3 with intents) occurred between the 
 
 The connected ego of step 5A has the following known limitations.
 \begin{itemize}
-\item Deadlock behind a stopped remote was observed once (fresh Play, former $a_{\mathrm{max}} = 1.5$). The NPC npc8 stood about \SI{29}{\metre} before the merge of lanelets 454/456 into 281. Its honest released-plan intent still allowed about \SI{4}{\metre\per\second\squared}, so $P$ stayed yellow, $t_{q1} = \infty$, and the ego held \SI{1}{\metre} before the zone indefinitely. Traffic lights and right of way are not modeled. The same mechanism prevented route completion in four of the eight honest closed-loop runs of step 5C, all at one junction (Section~\ref{sec:res-step5c}).
+\item Deadlock behind a stopped remote was observed once (fresh Play, former $a_{\mathrm{max}} = 1.5$). The NPC npc8 stood about \SI{29}{\metre} before the merge of lanelets 454/456 into 281. Its honest released-plan intent still allowed about \SI{4}{\metre\per\second\squared}, so $P$ stayed yellow, $t_{q1} = \infty$, and the ego held \SI{1}{\metre} before the zone indefinitely. The same mechanism prevented route completion in four of the eight honest closed-loop runs of step 5C without signals, all at one junction (Section~\ref{sec:res-step5c}). Signal awareness removed it in the runs of part~2 (Section~\ref{sec:res-step5c2}); right of way at unsignalized junctions is still not modeled.
 \item AWSIM holds the last \texttt{control\_\allowbreak{}cmd} indefinitely. Only a clean exit of \texttt{ego\_\allowbreak{}app} brakes the ego; a hard crash leaves it driving (Issue~16). This is marked in the code as a shortcut.
-\item The ego ignores traffic lights. It can therefore enter against its own red light when no conflicting remote is visible; this has not been measured.
+\item V2I is trusted. The rule that a remote facing red will not enter (Section~\ref{sec:impl-signals}) assumes honest drivers; a red-light runner or a lying status breaks it, which is relevant to the threat model of steps 5D and 5H.
+\item The \texttt{diverge\_\allowbreak{}behind} rule assumes that the remote arrives through the shared predecessor lanelet; it is marked in the code as a shortcut.
+\item AWSIM V2I carries no signal timing, so the ego cannot anticipate a phase change as SPaT~\cite{sae_j2735} would allow.
 \item There is no car following: a remote on the own lane of the ego produces no conflict zone.
 \item Each pair is analyzed alone, and the lowest command wins by \eqref{eq:amin}; incompatible pairs are flagged, not resolved.
 \item The shutdown race of \texttt{obu\_\allowbreak{}emulator} (Section~\ref{sec:impl-step5}) has been fixed in \texttt{ego\_\allowbreak{}app} only.
@@ -1111,9 +1187,8 @@ The testbed as a whole has the following limitations.
 
 \subsection{Next Steps}
 
-Step 4B is in progress, and the remaining parts of step 5 are planned as follows.
+Step 4B is in progress, and the remaining parts of step 5 are planned as follows; signal awareness, formerly listed here, was completed in step 5C (Section~\ref{sec:impl-signals}).
 \begin{itemize}
-\item Signal awareness (under discussion before step 5D): AWSIM publishes the current light colors over vehicle-to-infrastructure (V2I) communication on \texttt{/\allowbreak{}v2x/\allowbreak{}traffic\_\allowbreak{}signals} (\texttt{autoware\_\allowbreak{}perception\_\allowbreak{}msgs/\allowbreak{}TrafficLightGroupArray}, without timing, by default only for lights within \SI{10}{\metre} of the ego); the corresponding standard V2X message is the signal phase and timing (SPaT) message of SAE J2735~\cite{sae_j2735}. Using it would remove the deadlock mechanism of Section~\ref{sec:res-step5c}.
 \item Step 5D, attacked runs with the trusting ego: \texttt{intent\_\allowbreak{}shift}, \texttt{const\_\allowbreak{}pos\_\allowbreak{}offset} and \texttt{ghost\_\allowbreak{}sybil} at \SI{10}{\percent} and \SI{30}{\percent} attackers. This provides the ``no defence'' row of the results.
 \item Step 5E, multiple receivers: an inbox for every present station, needed for equivocation, local consensus and graph neural network (GNN) edges.
 \end{itemize}
@@ -1124,7 +1199,7 @@ Step 6 adds the trust module, adaptive charts, and a comparison against a plausi
 \section{Conclusion}
 \label{sec:conclusion}
 
-A V2X testbed for the study of cooperative maneuvering with Byzantine senders was built on AWSIM. Ground truth for every actor and plans for every NPC are published from Unity; emulated OBUs, a per-receiver channel and a labeling attack injector run in ROS 2; and a connected ego drives on the conflict charts of~\cite{wang2023conflict} through the Autoware control interface. The implementation of the charts agreed with direct simulation of the underlying model in every sampled state, and no red claim was contradicted on honest urban traffic under the measured limits. Dense traffic exposed honest emergency braking as the main tension for any trust model, and a plan-based honest intent made the charts markedly more decisive while being broken approximately \SI{7}{\percent} of the time. An intent-shift attack produced only lures, which is the threat the trust module must detect. In honest closed-loop runs the trusting ego produced no conflicts in 88 interactions, but it failed to complete the route in four of eight runs because a remote waiting at a red light keeps the merge-ahead chart yellow indefinitely. The next steps are signal awareness, the attacked closed-loop experiments, multiple receivers, and the trust module itself.
+A V2X testbed for the study of cooperative maneuvering with Byzantine senders was built on AWSIM. Ground truth for every actor and plans for every NPC are published from Unity; emulated OBUs, a per-receiver channel and a labeling attack injector run in ROS 2; and a connected ego drives on the conflict charts of~\cite{wang2023conflict} through the Autoware control interface. The implementation of the charts agreed with direct simulation of the underlying model in every sampled state, and no red claim was contradicted on honest urban traffic under the measured limits. Dense traffic exposed honest emergency braking as the main tension for any trust model, and a plan-based honest intent made the charts markedly more decisive while being broken approximately \SI{7}{\percent} of the time. An intent-shift attack produced only lures, which is the threat the trust module must detect. In honest closed-loop runs without signal information the trusting ego produced no conflicts in 88 interactions, but it failed to complete the route in four of eight runs because a remote waiting at a red light keeps the merge-ahead chart yellow indefinitely. With traffic-signal states received over V2I, it completed all eight runs with no conflicts in 248 interactions and no red-light violations. The next steps are the attacked closed-loop experiments, multiple receivers, and the trust module itself.
 
 % =====================================================================
 \appendices
@@ -1273,6 +1348,8 @@ Parameter & Value & Note \\
 \texttt{ego\_\allowbreak{}a\_\allowbreak{}min} / \texttt{ego\_\allowbreak{}a\_\allowbreak{}max} / \texttt{ego\_\allowbreak{}v\_\allowbreak{}max} & $-4$ / 2.5 / 8 & Within the measured limits (Section~\ref{sec:res-step5}) \\
 \texttt{rate\_\allowbreak{}hz} & 20 & Also the steering rate \\
 \texttt{arc\_\allowbreak{}hold\_\allowbreak{}s} / \texttt{fail\_\allowbreak{}brake} & \SI{1}{\second} / \SI{-3}{\metre\per\second\squared} & Fail safe \\
+\texttt{use\_\allowbreak{}signals} / \texttt{signal\_\allowbreak{}max\_\allowbreak{}age\_\allowbreak{}s} & true / \SI{1.0}{\second} & Step 5C, part 2 \\
+\texttt{amber\_\allowbreak{}decel} / \texttt{signal\_\allowbreak{}margin\_\allowbreak{}m} & \SI{3.0}{\metre\per\second\squared} / \SI{1.0}{\metre} & Step 5C, part 2 \\
 \bottomrule
 \end{tabularx}
 \end{table}

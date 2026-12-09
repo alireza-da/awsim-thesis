@@ -12,7 +12,7 @@
 </head>
 <body>
 
-<p class="banner"><span class="container">Revision 2026-12-09: step 5C, the honest closed loop, is in the <a href="#report">report</a>.</span></p>
+<p class="banner"><span class="container">Revision 2026-12-09: the signal-aware ego, using V2I, is in the <a href="#report">report</a>.</span></p>
 
 <header class="bar">
   <nav class="container bar__inner" aria-label="Main">
@@ -49,7 +49,7 @@
 <section class="record container" id="report" aria-labelledby="report-head">
   <div class="record__head">
     <h2 id="report-head">The testbed report</h2>
-    <p class="meta">IEEEtran, 17 pages.</p>
+    <p class="meta">IEEEtran, 18 pages.</p>
     <div class="actions">
       <a class="btn btn--primary" href="reports/cav-v2x-testbed.pdf">PDF</a>
       <a class="btn" href="https://github.com/alireza-da/fault-tolerant-cav/blob/thesis/cav-v2x/cav-v2x/docs/reports/cav-v2x-testbed.tex">LaTeX</a>
@@ -59,7 +59,7 @@
     <li><a href="reports/cav-v2x-testbed.pdf#section.1"><span class="tracks__n num">I</span><span class="tracks__t">Introduction</span><span class="tracks__d">The assumption the thesis drops</span></a></li>
     <li><a href="reports/cav-v2x-testbed.pdf#section.2"><span class="tracks__n num">II</span><span class="tracks__t">Background and related work</span><span class="tracks__d">Charts and standards</span></a></li>
     <li><a href="reports/cav-v2x-testbed.pdf#section.3"><span class="tracks__n num">III</span><span class="tracks__t">System architecture</span><span class="tracks__d">Topics and data flow</span></a></li>
-    <li><a href="reports/cav-v2x-testbed.pdf#section.4"><span class="tracks__n num">IV</span><span class="tracks__t">Implementation</span><span class="tracks__d">Steps 0 to 5A</span></a></li>
+    <li><a href="reports/cav-v2x-testbed.pdf#section.4"><span class="tracks__n num">IV</span><span class="tracks__t">Implementation</span><span class="tracks__d">Steps 0 to 5C</span></a></li>
     <li><a href="reports/cav-v2x-testbed.pdf#section.5"><span class="tracks__n num">V</span><span class="tracks__t">Verification and results</span><span class="tracks__d">Each step against ground truth</span></a></li>
     <li><a href="reports/cav-v2x-testbed.pdf#section.6"><span class="tracks__n num">VI</span><span class="tracks__t">Limitations and future work</span><span class="tracks__d">Signals, attacks, trust</span></a></li>
     <li><a href="reports/cav-v2x-testbed.pdf#section.7"><span class="tracks__n num">VII</span><span class="tracks__t">Conclusion</span><span class="tracks__d">And appendices</span></a></li>
@@ -115,11 +115,12 @@
     <caption class="visually-hidden">Verified results with their conditions</caption>
     <thead><tr><th scope="col">Check</th><th scope="col">Result</th><th scope="col">Conditions</th></tr></thead>
     <tbody>
-      <tr><td>Charts against direct simulation</td><td class="figure">0 disagreements in 4000 states</td><td>Step 3</td></tr>
-      <tr><td>Chart claims under random trials</td><td class="figure">0 counterexamples in 28,400</td><td>Step 3</td></tr>
-      <tr><td>Red claims on honest urban traffic</td><td class="figure">0 contradicted</td><td>Step 4A, measured limits</td></tr>
+      <tr><td>Charts against simulation</td><td class="figure">0 disagreements in 4000 states</td><td>Step 3</td></tr>
+      <tr><td>Random chart claims</td><td class="figure">0 counterexamples in 28,400</td><td>Step 3</td></tr>
+      <tr><td>Red claims, honest traffic</td><td class="figure">0 contradicted</td><td>Step 4A</td></tr>
       <tr><td>Intent-shift attack</td><td class="figure">Lures in 11.0% of states</td><td>Step 4B, 30% attackers</td></tr>
-      <tr><td>Honest closed loop</td><td class="figure">88 interactions, 0 conflicts</td><td>Step 5C, 4 of 8 stalled at a red</td></tr>
+      <tr><td>Closed loop, no signals</td><td class="figure">88 interactions, 0 conflicts</td><td>Step 5C, 4 of 8 stalled</td></tr>
+      <tr><td>Closed loop, V2I signals</td><td class="figure">248 interactions, 0 conflicts</td><td>Step 5C, 0 red runs</td></tr>
     </tbody>
   </table>
 </section>
@@ -130,7 +131,7 @@
     <li><a href="reports/awsim-platform-issues.pdf">AWSIM platform issues</a><span>9 pages, Issues 01 to 17</span><span class="tag tag--in">PDF</span></li>
     <li><a href="https://github.com/alireza-da/fault-tolerant-cav/blob/thesis/cav-v2x/cav-v2x/docs/HANDOFF-step5.md">Handoff from step 5</a><span>Plan for steps 5A to 5H</span><span class="tag tag--out">Markdown</span></li>
     <li><a href="https://github.com/alireza-da/fault-tolerant-cav/blob/thesis/cav-v2x/cav-v2x/docs/STYLE.md">Documentation standard</a><span>IEEE-based rules for every document</span><span class="tag tag--out">Markdown</span></li>
-    <li><a href="https://github.com/alireza-da/fault-tolerant-cav/blob/thesis/cav-v2x/cav-v2x/docs/reports/references.bib">Bibliography</a><span>Sources for both reports</span><span class="tag tag--out">BibTeX</span></li>
+    <li><a href="https://github.com/alireza-da/fault-tolerant-cav/blob/thesis/cav-v2x/cav-v2x/docs/reports/references.bib">Bibliography</a><span>Shared sources</span><span class="tag tag--out">BibTeX</span></li>
   </ul>
 </section>
 
