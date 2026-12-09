@@ -18,8 +18,9 @@ Everything in Section 4 is untested. Nothing has been compiled, built or run.
 > `/cav/ego/accel_cmd` in Section 4 is superseded.
 >
 > Status update, 2026-12-09 (latest): Section 5.C is complete in two parts. Part 1 (no signal
-> information, 8 runs of 110 s) gave 88 interactions and no conflicts, but 4 runs deadlocked at the
-> junction of lanelet 345. Part 2 enabled V2I in the Dense scene (`_useV2i` 1, topic
+> information, 8 runs of 110 s) gave 88 interactions and no conflicts, but 4 runs did not complete the
+> route at the junction of lanelet 345; 3 of them deadlocked (standstill of 20 s or more). The
+> committed validator (2e6c1533) reproduces these totals. Part 2 enabled V2I in the Dense scene (`_useV2i` 1, topic
 > `/v2x/traffic_signals`) and made the ego signal-aware (`signals.py`); 8 runs of 300 s passed 24 of 24
 > checks with 248 interactions, no conflicts, no red runs and no deadlock. V2I is trusted, and a remote
 > facing red is assumed not to enter: both matter for the threat model of 5.D and 5.H. The part 2 code
