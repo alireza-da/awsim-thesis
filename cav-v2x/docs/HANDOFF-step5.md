@@ -23,7 +23,7 @@ Everything in Section 4 is untested. Nothing has been compiled, built or run.
 > `/v2x/traffic_signals`) and made the ego signal-aware (`signals.py`); 8 runs of 300 s passed 24 of 24
 > checks with 248 interactions, no conflicts, no red runs and no deadlock. V2I is trusted, and a remote
 > facing red is assumed not to enter: both matter for the threat model of 5.D and 5.H. The part 2 code
-> was not yet committed when this was written. See the testbed report, Sections IV-H, V-H and V-I.
+> is commit 2e6c1533. See the testbed report, Sections IV-H, V-H and V-I.
 > The next step is 5.D.
 
 ---

@@ -64,7 +64,7 @@
 
 \author{Alireza~Davoodi%
 \thanks{A. Davoodi is with Shiraz University of Technology, Shiraz, Iran. This report is part of the author's MSc thesis work, supervised by Dr. Omid Boushehrian.}%
-\thanks{Revision 2026-12-09. The report describes the repository github.com/alireza-da/fault-tolerant-cav, branch \texttt{thesis/\allowbreak{}cav-v2x}, whose code is at commit \texttt{d7ed9eb4}.}}
+\thanks{Revision 2026-12-09. The report describes the repository github.com/alireza-da/fault-tolerant-cav, branch \texttt{thesis/\allowbreak{}cav-v2x}, whose code is at commit \texttt{2e6c1533}.}}
 
 \markboth{Technical Report, Revision 2026-12-09}{Davoodi: A V2X Testbed on AWSIM for Fault-Tolerant Cooperative Maneuvering}
 
@@ -648,7 +648,7 @@ where $a_{\mathrm{cruise}}$ is the command of the cruise controller and $a_{\mat
 The honest closed-loop runs without signal information (Section~\ref{sec:res-step5c}) stalled in four of eight runs because a remote waiting at its own red light keeps the merge-ahead chart yellow. AWSIM already contained a vehicle-to-infrastructure (V2I) publisher, but it was disabled in the Dense scene. Setting \texttt{\_\allowbreak{}useV2i} from 0 to 1 in \texttt{AutowareSimulationURPDense.\allowbreak{}unity} makes AWSIM publish \texttt{/\allowbreak{}v2x/\allowbreak{}traffic\_\allowbreak{}signals} (\texttt{autoware\_\allowbreak{}perception\_\allowbreak{}msgs/\allowbreak{}TrafficLightGroupArray}) at approximately \SI{10}{\hertz}, measured with \texttt{ros2 topic hz}. Each group id is the id of a Lanelet2~\cite{poggenhans2018lanelet2} traffic-light regulatory element. The message carries the lit colors and shapes, but no timing, for every light within \SI{150}{\metre} of the ego (field \texttt{\_\allowbreak{}egoDistanceToTrafficSignals}). The standard V2X message for this information is the signal phase and timing (SPaT) message of SAE J2735~\cite{sae_j2735}, which also carries timing. Table~\ref{tab:files5c} lists the changes.
 
 \begin{table*}[!t]
-\caption{Changes for Signal Awareness in Step 5C (\texttt{src/\allowbreak{}cav\_\allowbreak{}v2x} Unless Stated; Not Yet Committed at This Revision)}
+\caption{Changes for Signal Awareness in Step 5C (\texttt{src/\allowbreak{}cav\_\allowbreak{}v2x} Unless Stated; Commit \texttt{2e6c1533})}
 \label{tab:files5c}
 \centering
 \footnotesize
@@ -1062,7 +1062,7 @@ Shutdown brake (separate run, bag \texttt{a6\_\allowbreak{}ctrl}) & Launch stopp
 \label{sec:res-step5c}
 
 \subsubsection{Method}
-The trusting ego was evaluated in closed loop on honest traffic with the validator \texttt{tools/\allowbreak{}check\_\allowbreak{}closed\_\allowbreak{}loop.\allowbreak{}py} (not yet committed at this revision; it builds on commit \texttt{d7ed9eb4} and reuses the bag reader and outcome logic of \texttt{tools/\allowbreak{}conflict\_\allowbreak{}baseline.\allowbreak{}py}). Ground truth is used for evaluation only. The validator computes the following measures.
+The trusting ego was evaluated in closed loop on honest traffic with the validator \texttt{tools/\allowbreak{}check\_\allowbreak{}closed\_\allowbreak{}loop.\allowbreak{}py} (committed in \texttt{2e6c1533} together with the changes of part~2; the results of part~1 were computed with an earlier, uncommitted version without the signal measures; it reuses the bag reader and outcome logic of \texttt{tools/\allowbreak{}conflict\_\allowbreak{}baseline.\allowbreak{}py}). Ground truth is used for evaluation only. The validator computes the following measures.
 \begin{itemize}
 \item Conflict: both bodies inside a shared lanelet conflict zone at the same time.
 \item Post-encroachment time (PET)~\cite{allen1978pet}: the time from the first vehicle leaving the zone to the second entering it; an interaction is \emph{close} when $\mathrm{PET} < \SI{5}{\second}$.
