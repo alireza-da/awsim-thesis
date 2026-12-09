@@ -26,6 +26,7 @@ setup(
             "obu_emulator = cav_v2x.obu_emulator:main",
             "channel_emulator = cav_v2x.channel_emulator:main",
             "attack_injector = cav_v2x.attack_injector:main",
+            "ego_app = cav_v2x.ego_app:main",
         ],
     },
 )

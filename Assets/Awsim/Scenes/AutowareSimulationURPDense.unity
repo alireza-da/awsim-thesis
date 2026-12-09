@@ -142103,7 +142103,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _controlMode: 1
-  _autonomousInputComponent: {fileID: 7848697407250353630}
+  _autonomousInputComponent: {fileID: 6056376858615372094}
   _manuallyInputComponents:
   - {fileID: 4394927219266426567}
   - {fileID: 1106369955733339930}
