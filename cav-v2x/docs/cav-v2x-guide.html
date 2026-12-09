@@ -1,0 +1,855 @@
+<title>AWSIM V2X Testbed</title>
+<!-- Living build guide for the CAV V2X environment. Source of truth: this file
+     (cav-v2x/docs). Published to https://claude.ai/artifact/MuMTatoVkCVj9EXSKFJ2No
+     Republish to the same URL after every step. -->
+<style>
+  :root {
+    --ground:#F2F4F3; --surface:#FFFFFF; --sunk:#E6EAE8; --line:#C8D1CD; --line-soft:#DCE3E0;
+    --text:#111A17; --text-dim:#45554F; --text-faint:#6A7B75;
+    --accent:#2E6B4F; --accent-soft:#DDEDE5;
+    --done:#1F6B45; --done-soft:#DDEDE3; --wip:#8A5A12; --wip-soft:#F5E9D3; --todo:#5F6F78; --todo-soft:#E4E9EC;
+    --warn:#A8342B; --warn-soft:#F7E2E0;
+    --shadow:0 1px 2px rgba(17,26,23,.06),0 10px 26px -14px rgba(17,26,23,.22);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground:#0B110F; --surface:#131B18; --sunk:#0E1513; --line:#2A3833; --line-soft:#1F2B27;
+      --text:#E3ECE8; --text-dim:#A1B2AB; --text-faint:#7A8D86;
+      --accent:#6CC39A; --accent-soft:#16301F;
+      --done:#63BE8F; --done-soft:#142A1F; --wip:#E2B060; --wip-soft:#33270F; --todo:#93A3AB; --todo-soft:#1C2428;
+      --warn:#E4736A; --warn-soft:#331917;
+      --shadow:0 1px 2px rgba(0,0,0,.45),0 12px 32px -16px rgba(0,0,0,.8);
+    }
+  }
+  :root[data-theme="dark"] {
+    --ground:#0B110F; --surface:#131B18; --sunk:#0E1513; --line:#2A3833; --line-soft:#1F2B27;
+    --text:#E3ECE8; --text-dim:#A1B2AB; --text-faint:#7A8D86;
+    --accent:#6CC39A; --accent-soft:#16301F;
+    --done:#63BE8F; --done-soft:#142A1F; --wip:#E2B060; --wip-soft:#33270F; --todo:#93A3AB; --todo-soft:#1C2428;
+    --warn:#E4736A; --warn-soft:#331917;
+    --shadow:0 1px 2px rgba(0,0,0,.45),0 12px 32px -16px rgba(0,0,0,.8);
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--ground); color:var(--text);
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    font-size:16.5px; line-height:1.62; -webkit-font-smoothing:antialiased; }
+  .wrap { max-width:52rem; margin:0 auto; padding:clamp(1.8rem,5vw,4rem) clamp(1rem,4vw,2rem) 6rem;
+    display:flex; flex-direction:column; gap:3rem; }
+  header { display:flex; flex-direction:column; gap:.85rem; }
+  .eyebrow { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.72rem;
+    letter-spacing:.15em; text-transform:uppercase; color:var(--text-faint); }
+  h1 { margin:0; font-size:clamp(2rem,5.6vw,2.9rem); line-height:1.06; letter-spacing:-.03em; font-weight:680; text-wrap:balance; }
+  .standfirst { margin:0; font-size:1.08rem; color:var(--text-dim); max-width:42rem; text-wrap:pretty; }
+  section { display:flex; flex-direction:column; gap:1rem; }
+  h2 { margin:0; font-size:1.38rem; letter-spacing:-.018em; font-weight:660; text-wrap:balance;
+    padding-bottom:.5rem; border-bottom:2px solid var(--line-soft); }
+  h3 { margin:.4rem 0 0; font-size:1rem; font-weight:650; }
+  p { margin:0; text-wrap:pretty; }
+  a { color:var(--accent); text-underline-offset:2px; }
+  a:focus-visible { outline:2px solid var(--accent); outline-offset:3px; border-radius:3px; }
+  code { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.87em; background:var(--sunk);
+    border:1px solid var(--line-soft); border-radius:4px; padding:.07em .33em; word-break:break-word; }
+  pre { margin:0; background:var(--sunk); border:1px solid var(--line-soft); border-radius:8px; padding:.9rem 1.05rem;
+    overflow-x:auto; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.84rem; line-height:1.58; }
+  pre code { background:none; border:0; padding:0; font-size:inherit; }
+  ul { margin:0; padding-left:1.15rem; display:flex; flex-direction:column; gap:.35rem; }
+  li::marker { color:var(--text-faint); }
+  .tablewrap { overflow-x:auto; border:1px solid var(--line); border-radius:9px; background:var(--surface); }
+  table { border-collapse:collapse; width:100%; font-size:.89rem; }
+  th, td { text-align:left; padding:.6rem .85rem; border-bottom:1px solid var(--line-soft); vertical-align:top; }
+  thead th { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.69rem; letter-spacing:.12em;
+    text-transform:uppercase; color:var(--text-faint); font-weight:700; background:var(--sunk); }
+  tbody tr:last-child td { border-bottom:0; }
+  td.k { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.83rem; white-space:nowrap; }
+  .pill { display:inline-block; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.66rem;
+    letter-spacing:.1em; text-transform:uppercase; font-weight:700; padding:.14rem .45rem; border-radius:4px; white-space:nowrap; }
+  .pill.done { background:var(--done-soft); color:var(--done); }
+  .pill.wip  { background:var(--wip-soft);  color:var(--wip); }
+  .pill.todo { background:var(--todo-soft); color:var(--todo); }
+  .step { background:var(--surface); border:1px solid var(--line); border-radius:10px; box-shadow:var(--shadow);
+    overflow:hidden; display:flex; flex-direction:column; }
+  .step > .head { padding:.9rem 1.15rem; border-bottom:1px solid var(--line-soft); display:flex; align-items:baseline;
+    gap:.75rem; flex-wrap:wrap; }
+  .step .num { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-weight:700; color:var(--accent); }
+  .step .title { font-weight:650; font-size:1.05rem; }
+  .step .body { padding:1rem 1.15rem; display:flex; flex-direction:column; gap:.8rem; }
+  .note { border-left:3px solid var(--accent); background:var(--accent-soft); padding:.8rem 1rem; border-radius:0 8px 8px 0; font-size:.93rem; }
+  .note.warn { border-left-color:var(--warn); background:var(--warn-soft); }
+  footer { border-top:1px solid var(--line-soft); padding-top:1rem; font-size:.85rem; color:var(--text-faint); text-wrap:pretty; }
+</style>
+
+<div class="wrap">
+
+  <header>
+    <div class="eyebrow">AWSIM v2.0.1 · ROS 2 Humble · living build guide</div>
+    <h1>Building a connected-vehicle V2X testbed on AWSIM</h1>
+    <p class="standfirst">
+      Step-by-step record of turning a single-vehicle AWSIM install into an environment where
+      vehicles share status and intent over a simulated V2X channel — including Byzantine
+      senders — for evaluating trust-weighted conflict analysis. Updated as each step lands.
+    </p>
+  </header>
+
+  <section>
+    <h2>Progress</h2>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Step</th><th>What</th><th>State</th></tr></thead>
+        <tbody>
+          <tr><td class="k">0</td><td>ROS 2 environment that sees AWSIM's DDS graph</td><td><span class="pill done">Done</span></td></tr>
+          <tr><td class="k">1</td><td>Ground-truth state for every actor, published from Unity</td><td><span class="pill done">Done</span></td></tr>
+          <tr><td class="k">2</td><td>V2X message package, OBU emulator, channel emulator, recorder</td><td><span class="pill done">Done</span></td></tr>
+          <tr><td class="k">3</td><td>Honest two-vehicle baseline; numeric check of Wang's conflict charts</td><td><span class="pill done">Done</span></td></tr>
+          <tr><td class="k">4</td><td>Attack injector (VeReMi set + conflicting intent), ground-truth labels</td><td><span class="pill wip">In progress</span></td></tr>
+          <tr><td class="k">5</td><td>Trust module, adaptive charts, comparison against a plausibility baseline</td><td><span class="pill todo">Planned</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Architecture</h2>
+    <pre><code>AWSIM (Unity, URP)
+ ├─ Ego Lexus ──sensors──► Autoware (Docker)                          [later]
+ └─ ActorStatePublisher → /awsim/ground_truth/actors   (TrackedObjects, map frame, sim time)
+
+Python V2X layer (ROS 2 Humble, run via ./dev.sh)
+ ├─ OBU emulator      per actor: ground truth → Status + Intent messages
+ ├─ Attack injector   per-actor profile; logs ground truth separately
+ ├─ Channel emulator  range, delay, loss, rate → /v2x/rx/&lt;receiver&gt;
+ ├─ Ego application   trust → Wang conflict charts → decision → /control/command/*
+ └─ Recorder          rosbag of everything</code></pre>
+
+    <h3>Decisions and why</h3>
+    <ul>
+      <li><strong>One ego plus V2X-emitting NPCs, not several Autoware instances.</strong> Wang's remote vehicle may be human-driven, so it needs to <em>emit</em> messages, not be autonomous. Byzantine senders must send precisely-wrong messages, which is a property of the publisher. And 15 GiB RAM fits AWSIM plus one Autoware, not two. <a href="https://arxiv.org/html/2601.16336">DMAVA</a> (2026) shows full multi-Autoware AWSIM is possible but needs one complete stack per vehicle.</li>
+      <li><strong>Custom messages only on the Python side.</strong> ROS2ForUnity needs generated C# assemblies plus native type-support libraries for every custom message; Python needs an ordinary colcon build. Unity therefore publishes with message types it already ships.</li>
+      <li><strong>The channel is per receiver.</strong> A plain ROS topic is perfect broadcast — every subscriber gets every message instantly. That cannot model loss, delay, or sending <em>different</em> intents to different neighbours, which is one of the thesis's attacks.</li>
+      <li><strong>The ego can be driven without new Unity code.</strong> AWSIM's stock <code>AccelVehicleRos2Input</code> already subscribes to <code>/control/command/control_cmd</code>; the Python decision app publishes there, the same contract Autoware uses.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Landscape surveyed</h2>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Project</th><th>What it offers</th><th>Use here</th></tr></thead>
+        <tbody>
+          <tr><td><a href="https://github.com/tlab-wide/AutowareV2X">AutowareV2X</a></td><td>Autoware add-on on the Vanetza ETSI stack; CAM, CPM, DENM ↔ ROS 2; ~30 ms CPM latency in field tests.</td><td>Reference design. Built for real radios; no AWSIM integration found.</td></tr>
+          <tr><td><a href="https://index.ros.org/p/etsi_its_msgs_utils">etsi_its_messages</a></td><td>ROS 2 Humble packages for CAM, CPM, DENM, draft MCM; apt-installable.</td><td>Option for standards-grounded status messages. No standard carries Wang's intent bounds.</td></tr>
+          <tr><td><a href="https://core.ac.uk/works/160772546">ms-van3t</a> / <a href="https://arxiv.org/html/2505.14184v1">VaN3Twin</a></td><td>ns-3 V2X stack; 802.11p, LTE-V2X, NR-V2X; ray-traced channel; CARLA/SUMO co-sim.</td><td>Too heavy; no ROS 2 / AWSIM bridge. Related work.</td></tr>
+          <tr><td><a href="https://veremi-dataset.github.io/veremi-extension">VeReMi Extension</a> / <a href="https://veremi-dataset.github.io/veremi-nextgen">NextGen</a></td><td>Standard misbehaviour attack taxonomy: position, speed, replay, Sybil, DoS; NextGen adds feigned braking and more.</td><td>Adopt attack definitions for comparability.</td></tr>
+          <tr><td><a href="https://hal.archives-ouvertes.fr/hal-02527873">F2MD</a></td><td>Reference misbehaviour detectors (plausibility checks) on Veins.</td><td>Baseline to compare the trust module against.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Steps</h2>
+
+    <div class="step">
+      <div class="head"><span class="num">00</span><span class="title">ROS 2 environment that sees AWSIM</span><span class="pill done">Done</span></div>
+      <div class="body">
+        <p>
+          No host ROS install. The Autoware image already pulled for the bring-up ships ROS 2
+          Humble, <code>rclpy</code>, CycloneDDS, <code>colcon</code> and the Autoware message
+          packages — everything needed to <em>run</em> nodes and build pure-Python packages.
+          Avoiding a host install also honours AWSIM's warning never to have ROS sourced in the
+          shell that launches Unity.
+        </p>
+        <div class="note warn">
+          <p>
+            <strong>Corrected in step 2:</strong> this image cannot compile. It lists <code>g++</code>
+            and the ROS <code>-dev</code> packages as installed, but slimming deleted their headers and
+            compiler backends (bring-up Issue 10). Message packages are built in
+            <code>ros:humble-ros-base</code> by <code>./build.sh</code>.
+          </p>
+        </div>
+        <p>Research code lives in its own git repo, <code>~/Code/cav-v2x</code>. Its launcher runs any command on AWSIM's DDS domain:</p>
+        <pre><code>cd ~/Code/cav-v2x
+./dev.sh                         # interactive ROS 2 shell
+./dev.sh ros2 topic list         # one-off command</code></pre>
+        <p><code>dev.sh</code> runs the Autoware image with <code>--network host --ipc host</code>, the same <code>~/cyclonedds.xml</code> and <code>RMW_IMPLEMENTATION</code> Unity uses, as the host user (so build outputs stay user-owned), with the repo mounted at <code>/ws</code>. It sources <code>/ws/install/setup.bash</code> automatically once the workspace is built.</p>
+        <h3>Verified</h3>
+        <ul>
+          <li>26 topics visible from the container while AWSIM is in Play.</li>
+          <li><code>/clock</code> at ~99 Hz, <code>/vehicle/status/velocity_status</code> at ~30 Hz — live data across the Unity ↔ container boundary.</li>
+          <li><code>/control/command/control_cmd</code> is subscribed by AWSIM — the ego's ROS control entry point exists.</li>
+          <li><strong>No actor or ground-truth topic exists</strong> — AWSIM publishes only the ego's own sensors and status, so step 1 is required.</li>
+        </ul>
+        <div class="note">
+          <p>CycloneDDS logs a deprecation for <code>MinimumSocketReceiveBufferSize</code> in <code>~/cyclonedds.xml</code> (now <code>SocketReceiveBufferSize min="…"</code>). Harmless.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="head"><span class="num">01</span><span class="title">Ground-truth state for every actor</span><span class="pill done">Done</span></div>
+      <div class="body">
+        <p>A Unity component publishing the pose, velocity, acceleration and yaw rate of the ego and every NPC, at simulation time, in Autoware's <code>map</code> frame.</p>
+
+        <h3>What was added</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>File</th><th>Role</th></tr></thead>
+            <tbody>
+              <tr><td class="k">Assets/CavV2X/Runtime/ActorStatePublisher.cs</td><td>The publisher. Self-driving <code>MonoBehaviour</code>; no change to AWSIM's scene class.</td></tr>
+              <tr><td class="k">Assets/CavV2X/Editor/CavV2XSetup.cs</td><td>Menu <em>AWSIM → CAV V2X → Add / Remove Actor State Publisher</em>; saves the scene.</td></tr>
+              <tr><td class="k">cav-v2x/tools/check_actors.py</td><td>Validation against AWSIM's independent outputs (below).</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <pre><code># in the Editor, edit mode, URP scene open:
+AWSIM → CAV V2X → Add Actor State Publisher      # adds GameObject "CavV2X", saves scene
+
+# then Play, and from the repo:
+./dev.sh ros2 topic hz /awsim/ground_truth/actors
+./dev.sh python3 tools/check_actors.py --seconds 40</code></pre>
+
+        <h3>Message layout</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Field</th><th>Content</th></tr></thead>
+            <tbody>
+              <tr><td class="k">header</td><td><code>frame_id: map</code>; stamp from AWSIM's simulation clock at the sampling step.</td></tr>
+              <tr><td class="k">object_id</td><td>Byte 0 = kind (1 ego, 2 NPC); bytes 12–15 = id, big-endian uint32; rest zero. Ego id is 0; NPC ids are AWSIM's monotonic spawn counter (not reset when traffic restarts).</td></tr>
+              <tr><td class="k">pose</td><td>Centre of the actor's bounding box (Autoware object convention) — <em>not</em> the ego's base_link at the rear axle.</td></tr>
+              <tr><td class="k">twist, accel</td><td>Body frame (x forward, y left, z up). Angular part converted with the handedness flip.</td></tr>
+              <tr><td class="k">shape</td><td>Bounding box from the actor's meshes. Ego: 4.89 × 2.19 × 2.12 m — length exact; width and height include mirrors and the roof sensor rack.</td></tr>
+              <tr><td class="k">classification</td><td>CAR / TRUCK / BUS from the prefab name.</td></tr>
+              <tr><td class="k">rate</td><td>20 Hz (configurable); state sampled every 100 Hz physics step for the derivatives.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Validation — 13/13 checks, 40 s run</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Check</th><th>Result</th><th>Kind of evidence</th></tr></thead>
+            <tbody>
+              <tr><td>Publish rate</td><td>20.00 Hz</td><td>Direct</td></tr>
+              <tr><td>Ego speed vs <code>velocity_status</code></td><td>mean |Δ| 0.001 m/s, 800 pairs</td><td><strong>Independent</strong> — AWSIM uses Rigidbody velocity, this uses position differences</td></tr>
+              <tr><td>Ego position vs GNSS</td><td>max 0.93 m</td><td><strong>Independent</strong> — residual is box centre vs antenna</td></tr>
+              <tr><td>Ego yaw rate vs <code>heading_rate</code></td><td>mean |Δ| 0.0000 rad/s</td><td>Consistency only — same quaternion-delta method as the Issue 09 fix, whose independent geometric check passed separately</td></tr>
+              <tr><td>Identity</td><td>13 NPC ids, 0 duplicates per frame</td><td>Direct</td></tr>
+              <tr><td>NPC speed</td><td>max 16.7 m/s</td><td>Plausibility</td></tr>
+              <tr><td>NPC acceleration</td><td>p50 0.07 · p95 3.09 · p99 4.51 · max 20.06 m/s²</td><td>Plausibility vs AWSIM's NPC model</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Problems hit while building it</h3>
+        <ul>
+          <li><strong>Publish rate came out at 16.7 Hz, not 20.</strong> Fixed steps are a float 0.01 s (<code>0.0099999998</code>); scheduling the next publish as <code>now + 0.05</code> landed just past five steps, so it waited for a sixth (60 ms). Fix: schedule from the previous deadline with a half-step tolerance. The first validation only passed because its rate bound was too loose — it is now ±5%.</li>
+          <li><strong><code>UUID.Uuid</code> is read-only</strong> (<code>error CS0200</code>). ROS2ForUnity preallocates fixed-size arrays (UUID bytes, 36-element covariances) in the generated constructor and owns them; write into the existing buffer instead of assigning a new array.</li>
+        </ul>
+
+        <div class="note warn">
+          <p>
+            <strong>Design constraint for the trust module.</strong> AWSIM's NPC model allows
+            <code>AbsoluteDeceleration = 20 m/s²</code> (emergency stop), and the run measured a 20.06 m/s²
+            peak. <strong>1.4% of honest NPC samples exceed Wang's 4 m/s² bound</strong> (Table I). A
+            plausibility check that uses the paper's limits as physical limits would flag honest emergency
+            stops as attacks. Either calibrate bounds to the simulator's actual model, or treat the paper's
+            bounds as nominal-driving envelopes and handle emergencies explicitly.
+          </p>
+        </div>
+
+        <h3>Message type: <code>autoware_perception_msgs/TrackedObjects</code></h3>
+        <p>
+          Chosen because it is already fully supported by AWSIM's ROS2ForUnity build — the C#
+          assembly <em>and</em> the Linux native shims for <code>tracked_objects</code>,
+          <code>tracked_object</code>, <code>tracked_object_kinematics</code>, <code>shape</code>,
+          <code>object_classification</code> and <code>unique_identifier_msgs/uuid</code> are present
+          in <code>Assets/Ros2ForUnity/Plugins/Linux/x86_64/</code>. Each object carries a UUID, pose,
+          twist, acceleration, shape and class, and RViz can display it. Published under
+          <code>/awsim/ground_truth/actors</code>, deliberately outside Autoware's
+          <code>/perception/…</code> namespace so ground truth is never consumed as perception.
+        </p>
+
+        <h3>Conventions, from AWSIM's own code</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Concern</th><th>Rule</th><th>Source</th></tr></thead>
+            <tbody>
+              <tr><td>Map position</td><td><code>UnityToRos2Position(p) + MgrsPosition.Instance.Mgrs.Position</code></td><td><code>GnssSensor.cs</code></td></tr>
+              <tr><td>Angular vectors</td><td><code>UnityToRos2AngularVelocity</code> — sign flips with handedness</td><td><code>Ros2Utility.cs</code></td></tr>
+              <tr><td>NPC identity</td><td><code>TrafficSimNpcVehicle.Id</code> (uint, monotonic); despawn is <code>DestroyImmediate</code></td><td><code>NpcVehicleSpawner.cs</code></td></tr>
+              <tr><td>Timestamp</td><td><code>AwsimRos2Node</code> sim clock (scene uses Unity time source)</td><td><code>AwsimRos2Node.cs</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Sampling phase</h3>
+        <p>
+          Every actor is moved by the physics step: the ego by wheel forces, NPCs by
+          <code>Rigidbody.MovePosition/MoveRotation</code> in their fixed update. Physics integrates
+          after all <code>FixedUpdate</code> callbacks, so reading <strong><code>Rigidbody.position/rotation</code></strong>
+          in <code>FixedUpdate</code> gives every actor's state at one instant — the end of the
+          previous physics step. Read the Rigidbody, not the Transform: the ego's Rigidbody uses
+          extrapolation, so its Transform is a rendering estimate.
+        </p>
+        <p>
+          NPCs are moved kinematically, so their Rigidbody velocity is not meaningful. Velocity,
+          acceleration and yaw rate are therefore computed by <strong>one finite-difference method
+          for every actor</strong>, ego included — methodologically uniform ground truth.
+        </p>
+
+        <div class="note warn">
+          <p>
+            <strong>Found along the way:</strong> AWSIM's own ego yaw-rate output was broken — see
+            Issue 09 in the bring-up guide. Any V2X yaw-rate field, or a temporal-consistency trust
+            check, built on the stock value would have flagged the simulator itself as an attacker.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="head"><span class="num">02</span><span class="title">V2X messages, OBU emulator, channel emulator, recorder</span><span class="pill done">Done</span></div>
+      <div class="body">
+        <p>
+          Turns ground truth into over-the-air V2X traffic. Every actor gets an emulated on-board
+          unit (OBU) that broadcasts status and intent. A channel emulator decides, per receiver,
+          whether each frame arrives and when. Everything is recorded for offline evaluation.
+        </p>
+        <pre><code>/awsim/ground_truth/actors ──► obu_emulator ──► /v2x/tx  (V2xTransmission)
+                                                  │
+                    ground-truth positions ──► channel_emulator
+                                                  ├─► /v2x/rx/ego/status   (V2xStatus)
+                                                  └─► /v2x/rx/ego/intent   (V2xIntent)</code></pre>
+
+        <h3>Build and run</h3>
+        <pre><code>cd ~/Code/cav-v2x
+./build.sh --clean                                   # two-stage build, see below
+./dev.sh "cd src/cav_v2x &amp;&amp; python3 -m pytest -q test"   # 24 unit tests
+
+# AWSIM in Play, then:
+./dev.sh ros2 launch cav_v2x testbed.launch.py                 # honest baseline
+./dev.sh ros2 launch cav_v2x testbed.launch.py record:=true    # + rosbag in bags/
+./dev.sh ros2 launch cav_v2x testbed.launch.py config:=/ws/my_experiment.yaml
+
+./dev.sh python3 tools/check_v2x.py --seconds 40               # validate (another terminal)</code></pre>
+
+        <h3>What was added</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>File</th><th>Role</th></tr></thead>
+            <tbody>
+              <tr><td class="k">src/cav_v2x_msgs/msg/V2xStatus.msg</td><td>Status: the core of an SAE J2735 BSM / ETSI CAM (position, heading, speed, longitudinal acceleration, yaw rate, size). Each field annotated with its BSM equivalent.</td></tr>
+              <tr><td class="k">src/cav_v2x_msgs/msg/V2xIntent.msg</td><td>Intent: Wang et al. Definition 2, speed and acceleration bounds over <code>[stamp, valid_until]</code>. No standard message carries these.</td></tr>
+              <tr><td class="k">src/cav_v2x_msgs/msg/V2xTransmission.msg</td><td>Envelope on <code>/v2x/tx</code>: the payload plus the <em>physical</em> transmitter id and an optional target list. Never forwarded to receivers.</td></tr>
+              <tr><td class="k">cav_v2x/actors.py</td><td>Station ids (<code>kind &lt;&lt; 24 | id</code>; names <code>ego</code>, <code>npc&lt;N&gt;</code>), UUID decoding, <code>TrackedObject</code> → <code>Actor</code>.</td></tr>
+              <tr><td class="k">cav_v2x/obu_emulator.py</td><td>Node: per-actor status and intent from ground truth, per-sender sequence numbers.</td></tr>
+              <tr><td class="k">cav_v2x/intent_policy.py</td><td>Placeholder honest intent: a nominal envelope (+3 / −2 m/s², 25 m/s cap, 5 s horizon) around current speed.</td></tr>
+              <tr><td class="k">cav_v2x/channel_model.py</td><td>Pure link model: range cut-off, distance-dependent loss, delay with jitter, seeded RNG.</td></tr>
+              <tr><td class="k">cav_v2x/channel_emulator.py</td><td>Node: one link evaluation per transmission per receiver, delivery queue on sim time.</td></tr>
+              <tr><td class="k">config/testbed.yaml, launch/testbed.launch.py</td><td>Honest-baseline parameters; launch with optional <code>record:=true</code>.</td></tr>
+              <tr><td class="k">build.sh, tools/check_v2x.py</td><td>Two-stage build; end-to-end validation against ground truth.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Design decisions</h3>
+        <ul>
+          <li><strong>Claimed vs physical identity.</strong> <code>sender_id</code> and every payload field are what the sender <em>claims</em>. The channel decides range and loss from <code>transmitter_station_id</code> and simulator positions, so a sender that lies about its position or identity cannot fool the radio model. That separation is what later makes position-spoofing and Sybil attacks expressible and their ground truth recordable.</li>
+          <li><strong>Targeted transmissions.</strong> <code>targets</code> lets one physical sender give different receivers different intents, one of the thesis's attacks; empty means broadcast.</li>
+          <li><strong>Rates.</strong> Status at 10 Hz (BSM nominal), intent at 1 Hz. Each station gets a seeded random phase so the senders don't all transmit at the same instant. Due times advance from the previous deadline (same fix as step 1), so the 10 Hz schedule is exact even though it's only checked on 20 Hz ground-truth frames.</li>
+          <li><strong>Sim time throughout.</strong> Both nodes use <code>/clock</code>; pausing AWSIM pauses the channel, and recorded bags are stamped in sim time (<code>ros2 bag record --use-sim-time</code>).</li>
+          <li><strong>Reproducible.</strong> Every random draw (phases, loss, jitter) comes from seeded generators set in the YAML config.</li>
+          <li><strong>Recorded topics:</strong> <code>/clock</code>, <code>/awsim/ground_truth/actors</code>, <code>/v2x/*</code>, <code>/vehicle/status/velocity_status</code> — enough to re-evaluate any detector offline against ground truth.</li>
+        </ul>
+
+        <h3>Channel parameters (honest baseline)</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Parameter</th><th>Default</th><th>Meaning</th></tr></thead>
+            <tbody>
+              <tr><td class="k">receivers</td><td>[ego]</td><td>Stations that get an <code>/v2x/rx/&lt;name&gt;/…</code> inbox.</td></tr>
+              <tr><td class="k">range_m</td><td>300</td><td>Hard cut-off, typical DSRC / C-V2X sidelink range.</td></tr>
+              <tr><td class="k">base_loss → edge_loss</td><td>0 → 0</td><td>Loss probability at 0 m and at the range edge, quadratic in between.</td></tr>
+              <tr><td class="k">delay_mean ± delay_jitter</td><td>5 ± 2 ms</td><td>Uniform; counted from the payload's generation stamp.</td></tr>
+              <tr><td class="k">tick_s</td><td>5 ms</td><td>Release-check period of the delivery queue.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Validation — 10/10 checks, 40 s run, 550 m range</h3>
+        <p>
+          With the default 300 m range the first run delivered nothing, and that was correct. AWSIM
+          spawns NPC traffic in a different part of Shinjuku, 368–655 m from the parked ego, so
+          <code>check_v2x.py</code> reports the nearest-sender distance and skips the delivery check
+          when nobody is in range. The validation run used a 550 m range so both branches (in and out
+          of range) were exercised in the same run.
+        </p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Check</th><th>Result</th></tr></thead>
+            <tbody>
+              <tr><td>Status rate per station</td><td>10.00 Hz, all 13 stations</td></tr>
+              <tr><td>Sequence gaps</td><td>0 missing <code>msg_count</code> values</td></tr>
+              <tr><td>Intent rate per station</td><td>1.00 Hz</td></tr>
+              <tr><td>Status equals ground truth at its stamp</td><td>max deviation 0, 4393/4393 matched</td></tr>
+              <tr><td>Intent bounds well-formed</td><td>0 / 439 malformed</td></tr>
+              <tr><td>No self-delivery</td><td>0</td></tr>
+              <tr><td>Delivery inside range (lossless)</td><td>651 / 653 (the 2 were in flight at shutdown)</td></tr>
+              <tr><td>Nothing delivered beyond range</td><td>0 / 3340 leaked</td></tr>
+              <tr><td>Payload unmodified in transit</td><td>0 differing</td></tr>
+              <tr><td>Latency ≤ delay + clock step + tick</td><td>p50 20.0 · p99 39.7 · max 43.6 ms (bound 65.1 ms)</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="note warn">
+          <p>
+            <strong>Simulator limit on latency.</strong> AWSIM publishes <code>/clock</code> at a steady
+            100 Hz of wall time, but stamps it with Unity's <em>frame</em> time. Sim time therefore advances
+            in render-frame jumps — p50 17.9 ms, p99 34 ms, max 53 ms on this machine (~55 fps with the
+            Editor). No sim-time timer can fire between two jumps, so delivered latency is roughly
+            max(configured delay, frame step): <strong>configured delays below one frame (~20 ms) are not
+            resolvable</strong>. For the thesis, either treat the effective V2X latency as ~20 ms (close to
+            the ~30 ms AutowareV2X measured in the field), or raise the frame rate (smaller window, no
+            Editor) before studying sub-frame delays.
+          </p>
+        </div>
+
+        <h3>Problems hit while building it</h3>
+        <ul>
+          <li><strong>The Autoware runtime image cannot compile.</strong> <code>cc1</code>, the C runtime start files, <code>/usr/include</code> and every ROS header are deleted even though <code>dpkg</code> says they're installed. Fixed with a two-stage <code>build.sh</code>: messages in <code>ros:humble-ros-base</code>, Python in the runtime image. Bring-up Issue 10.</li>
+          <li><strong>Link delay was counted from the wrong instant.</strong> The first version scheduled delivery at <em>receive-time + delay</em>, using the channel emulator's clock when the frame reached it over DDS. DDS and <code>/clock</code> lag added silently to the configured delay (observed max 50 ms vs 7 ms configured). Delay now runs from the payload's generation stamp, the instant the OBU transmitted.</li>
+          <li><strong>Stopping the launch lost the bag index.</strong> <code>docker stop</code> killed <code>ros2 launch</code> before rosbag2 wrote <code>metadata.yaml</code>. Fixed with <code>--init --stop-signal SIGINT</code> in <code>dev.sh</code>; truncated bags are recovered with <code>ros2 bag reindex -s sqlite3</code>. Bring-up Issue 11.</li>
+          <li><strong>The validator crashed with <code>'ROSClock' object is not callable</code>.</strong> Naming a callback <code>_clock</code> on an rclpy <code>Node</code> shadows the node's internal clock attribute. Callbacks are now named <code>_on_*</code>.</li>
+        </ul>
+
+        <div class="note">
+          <p>
+            <strong>Intent policy is a placeholder.</strong> The nominal envelope (−2 … +3 m/s²) is what
+            an honest sender <em>claims</em>; AWSIM's NPCs can still brake at up to 20 m/s² (step 1), so
+            honest senders will occasionally violate their own intent. Step 3 measures how often, before
+            any trust logic treats a violation as evidence of an attack.
+            <em>Step 3 measured it and recalibrated the envelope — see below.</em>
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="head"><span class="num">03</span><span class="title">Wang's conflict charts: implementation, numerical verification, honest baseline</span><span class="pill done">Done</span></div>
+      <div class="body">
+        <p>
+          Implements the conflict analysis of Wang et al. exactly, verifies it numerically against
+          direct simulation of the paper's model, then measures how honest AWSIM traffic behaves
+          relative to it. Wang's model has two vehicles on 1-D paths approaching a fixed conflict
+          zone: <em>r</em> is the distance to the zone, <em>s</em> = zone length + vehicle length.
+          Merge ahead (P): the ego has cleared the zone when the remote reaches it. Merge behind
+          (Q): the remote has cleared it before the ego enters. Each splits into green (guaranteed
+          whatever the remote does), yellow (depends on the remote) and red (impossible).
+        </p>
+
+        <h3>What was added</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>File</th><th>Role</th></tr></thead>
+            <tbody>
+              <tr><td class="k">cav_v2x/conflict.py</td><td>Appendix B boundaries p₁, p₂, q₁, q₂, the sets (14)–(19), unified chart colours, decision rule (23), Theorem 1 range, intent-restricted charts (24)–(29). Built from two kinematic primitives (time to cover a distance, distance in a time, both with speed saturation) that reproduce (50)–(53) and (56)–(59).</td></tr>
+              <tr><td class="k">test/test_conflict.py</td><td>11 tests: agreement with a literal transcription of Appendix B, boundary orderings, the paper's own numbers, Theorems 1–2, Corollary 1, decision rule, extensions.</td></tr>
+              <tr><td class="k">tools/verify_wang.py</td><td>Numerical verification by direct simulation of model (1)–(2); reproduces Fig. 3 and Fig. 6.</td></tr>
+              <tr><td class="k">tools/intent_compliance.py</td><td>Offline: honest senders' intents vs what they actually did; envelope calibration sweep.</td></tr>
+              <tr><td class="k">cav_v2x/lanemap.py</td><td>Lanelet2 map in the AWSIM frame: lane matching, path tracking, conflict zones between two paths.</td></tr>
+              <tr><td class="k">tools/conflict_baseline.py</td><td>Wang's charts on every pair of real AWSIM vehicles, with predictions checked against outcomes.</td></tr>
+              <tr><td class="k">tools/traffic_health.py</td><td>Per-minute moving / stuck NPC counts of a bag: detects AWSIM traffic deadlock.</td></tr>
+              <tr><td class="k">config/testbed.yaml</td><td>Honest intent envelope recalibrated to ±3.5 m/s² (<code>intent_accel_max</code>, <code>intent_decel_max</code>).</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Extensions beyond the paper (needed for real traffic)</h3>
+        <ul>
+          <li><strong>Remote may stop</strong> (v<sub>min,1</sub> = 0). The paper requires v<sub>min,1</sub> &gt; 0, which holds on a highway. With braking to standstill, the remote may never arrive: t<sub>p2</sub> = ∞ so p₂ = ∞ (merge ahead is never certainly impossible), and q₁ becomes the ego's braking distance (merging behind means being able to stop).</li>
+          <li><strong>Speed outside the remote's limits</strong> (real data): the saturation applies, so a remote below v<sub>min,1</sub> cannot brake further.</li>
+          <li><strong>Per-vehicle zone length.</strong> At a real crossing each path crosses the zone over a different length, and vehicles differ in length: s₁ = L₁ + l₁, s₂ = L₂ + l₂. With s₁ = s₂ this is exactly the paper.</li>
+          <li><strong>Remote already through</strong> (r₁ &lt; −s₁): outside the paper's state space; classified as resolved, ego behind.</li>
+        </ul>
+
+        <h3>Numerical verification — 11/11 checks, Table I parameters</h3>
+        <p>
+          The unit tests compare against the paper's own algebra. The stronger check simulates model
+          (1)–(2) directly, with saturation, and evaluates propositions P and Q on the trajectories.
+          No closed form is involved. Half the sampled states are placed 0.1–1 m either side of a
+          boundary, where a wrong formula would show.
+        </p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Check</th><th>Result</th></tr></thead>
+            <tbody>
+              <tr><td>P<sub>g</sub> ⇔ P under (a<sub>max,1</sub>, a<sub>max,2</sub>); not P<sub>r</sub> ⇔ P under (a<sub>min,1</sub>, a<sub>max,2</sub>); same two for Q</td><td>0 disagreements, 4000 states</td></tr>
+              <tr><td>"For all u₁": random piecewise-constant input histories (994 states × 16)</td><td>0 counterexamples in 28,400 trials</td></tr>
+              <tr><td>Theorem 1 range, found by search vs closed form</td><td>123.74 m vs 123.74 m (paper: 124 m)</td></tr>
+              <tr><td>Fig. 3(b) overlap of q₁, q₂ for v₂ ≤ −t<sub>q2</sub>a<sub>min,2</sub></td><td>19.7 m/s (figure: ≈20)</td></tr>
+              <tr><td>Theorem 2: intent shrinks yellow (Fig. 6 intent)</td><td>7.7% → 3.4% of the (v₂, r₂) chart; 2.3% → 1.1% of the (r₁, r₂) chart</td></tr>
+              <tr><td>Corollary 1: deterministic intent leaves no yellow</td><td>holds (unit test)</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          <strong>The check was shown to be able to fail.</strong> Shifting p₁ and q₁ by 1 m in the wrong
+          direction produced 135–220 disagreements per check; a 0.3 m shift was still caught. Uniform
+          sampling alone caught the 1 m error only 4–5 times, which is why half the samples straddle
+          boundaries.
+        </p>
+        <figure>
+          <img src="figures/wang_charts.png" alt="Unified conflict charts recomputed from Table I, status only and with intent" style="width:100%;border-radius:8px;border:1px solid var(--line-soft)">
+          <figcaption style="font-size:.85rem;color:var(--text-faint)">Fig. 3(c)(f) and Fig. 6(c)(f) recomputed from Table I. They match the paper's panels within reading accuracy (q₁ ≈ 72 m at v₂ = 35; q₁ plateau ≈ 39 m; p₂ leaves the (r₁, r₂) chart at r₁ ≈ 100 m).</figcaption>
+        </figure>
+
+        <h3>Honest senders and their intents</h3>
+        <p>
+          Three recorded runs (23 NPCs, 167,053 ground-truth samples, 1,654 complete intent windows),
+          comparing each broadcast intent with what that NPC then actually did:
+        </p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Claimed acceleration envelope (5 s)</th><th>Honest windows violated</th></tr></thead>
+            <tbody>
+              <tr><td>[−2, +3] m/s² — AWSIM's configured nominal values (step 2 default)</td><td><strong>18.8%</strong> (live: 18.7%)</td></tr>
+              <tr><td>[−3, +3.5]</td><td>1.25%</td></tr>
+              <tr><td>[−3.5, +3.5] — new default</td><td><strong>0.30%</strong></td></tr>
+              <tr><td>[−4, +4], [−5, +4]</td><td>0.30%</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul>
+          <li>NPCs exceed their configured nominal values routinely: acceleration p0.1 = −3.0, p99.9 = +3.3 m/s². The honest intent policy now claims ±3.5 m/s² (<code>intent_accel_max</code> / <code>intent_decel_max</code> in <code>testbed.yaml</code>).</li>
+          <li>The remaining 0.30% is entirely one NPC's 2-second episode of single-frame position glitches in AWSIM's kinematic NPC motion: speed dips 13.7 → 10.4 → 13.7 m/s within 0.1 s, i.e. ±63 m/s². Five samples in 167k. Real simulator behaviour, not attacks — a trust module must tolerate it.</li>
+          <li><strong>Table I does not describe urban AWSIM traffic.</strong> NPC speed never reaches the paper's v<sub>min,1</sub> = 20 m/s (max 16.7, 71% of samples stopped), and 6.7% of samples leave a ∈ [−4, 2]. The baseline uses measured urban limits: a ∈ [−3.5, 3.5] m/s², v ∈ [0, 17] m/s.</li>
+        </ul>
+
+        <h3>Charts on real traffic</h3>
+        <p>
+          Every pair of vehicles whose lanelet paths overlap gives a conflict zone, found from the
+          Autoware lanelet2 map: 884 road lanelets, 510 with conflicting neighbours. Points carry
+          <code>local_x/local_y</code> in the ground-truth frame. Path tracking is consistent with the
+          vehicles' speeds to 0.26 m (p99). Each state before either vehicle enters is classified with
+          each vehicle in the ego role, and the charts' red claims are checked against what happened:
+          <em>P red ⇒ the ego-role vehicle must not go first</em>; <em>Q red ⇒ the remote must not go
+          first</em>. Paths are taken in hindsight (the lanes really driven). That separates kinematic
+          uncertainty, which the charts model, from route uncertainty, which they don't.
+        </p>
+        <pre><code>./dev.sh python3 tools/traffic_health.py bags/&lt;run&gt;          # is traffic flowing?
+./dev.sh python3 tools/conflict_baseline.py bags/testbed_* --csv .home/baseline.csv</code></pre>
+        <p>
+          Five recorded runs, ≈ 25 min of traffic. The useful one is the 10-minute run started from
+          fresh traffic: 61 NPCs, all moving in every minute (see the deadlock note below).
+        </p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Quantity</th><th>Result</th></tr></thead>
+            <tbody>
+              <tr><td>Conflict zones between traversed paths</td><td>1,574 (crossings and merges)</td></tr>
+              <tr><td>Observable outcomes (who cleared first)</td><td>986; <strong>0 actual conflicts</strong> (both bodies in the zone at once)</td></tr>
+              <tr><td>Simultaneous approaches (both ≤ 100 m from the zone before either entered)</td><td>31 zones, 8,576 classified states (each vehicle in the ego role)</td></tr>
+              <tr><td><strong>Chart claims contradicted by the outcome</strong> (P red but ego went first; Q red but remote went first)</td><td><strong>0</strong> status-only, <strong>0</strong> with intent</td></tr>
+              <tr><td>Merge ahead, P</td><td>green 33.3% · yellow 58.2% · red 8.5%</td></tr>
+              <tr><td>Merge behind, Q</td><td>green 91.5% · yellow 0.0% · red 8.5%</td></tr>
+              <tr><td>Unified chart</td><td>green 99.8% · yellow 0.2% · red 0%</td></tr>
+              <tr><td>Decision rule (23)</td><td>merge ahead 33.3% · merge behind 66.4% · none 0.2%</td></tr>
+              <tr><td>Same with the senders' broadcast intent</td><td>P yellow 58.2% → 57.5%; decisions unchanged within 0.2%</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul>
+          <li><strong>The charts are sound on honest traffic:</strong> under the measured urban limits, no red claim was contradicted by what the vehicles then did. A trust module built on these charts starts with zero false alarms from honest kinematics, apart from the rare simulator glitches above.</li>
+          <li><strong>Unified green dominates because AWSIM's NPCs yield.</strong> With v<sub>min,1</sub> = 0, merging behind only requires being able to stop (Q green ⇔ r₂ above braking distance), and NPCs keep that margin. Merge ahead is genuinely uncertain (58% yellow). The classifier itself produces red when vehicles are close: a hand-built state with both 5 m out at 10 m/s is red-red.</li>
+          <li><strong>The honest nominal-envelope intent carries almost no information.</strong> ±3.5 m/s² over 5 s is essentially the physical limits again, so it barely changes the charts. Wang's benefit (Theorem 2, 7.7% → 3.4% yellow with a tight intent) requires intent that reflects a plan, such as a target speed or a planned stop. <em>Design consequence:</em> the honest intent policy needs real plan information from AWSIM's NPC state before intent-based attacks and trust can be meaningfully evaluated.</li>
+        </ul>
+        <div class="note warn">
+          <p>
+            <strong>AWSIM traffic deadlocks in long Play sessions.</strong> After a long session, 9 of the
+            10 NPC slots (<code>Max Vehicle Count = 10</code>) were held by vehicles gridlocked at one
+            intersection near (81750, 50615), stopped for the whole 10-minute recording. Only 1–2 NPCs
+            moved at a time and 92.6% of samples were standstill, leaving no interactions to study. Fresh
+            Play: 61 NPCs over 10 minutes, all moving, no deadlock. Check every experiment bag with
+            <code>tools/traffic_health.py</code>; restart Play if any NPCs are stuck. Bring-up Issue 13.
+          </p>
+        </div>
+
+        <h3>Problems hit while building it</h3>
+        <ul>
+          <li><strong>Table I in an image.</strong> The PDF's text layer omits Table I. It was read from a rendered page: L = 20 m, l = 5 m; remote a ∈ [−4, 2], v ∈ [20, 35]; ego a ∈ [−8, 4], v ∈ [0, 35].</li>
+          <li><strong>The Autoware MGRS projector's Python binding fails to initialise</strong> in the runtime image (<code>SystemError … _projection</code>). Not needed: the map is loaded with any projector, then each point's coordinates are replaced by its <code>local_x/local_y</code> tags.</li>
+          <li><strong>lanelet2's Python binding can't return <code>right_of_way</code> parameters</strong> (<code>No to_python converter for ConstWeakLanelet</code>). Conflict relations come from the routing graph's <code>conflicting()</code> instead; right-of-way can be read from the OSM XML if needed.</li>
+          <li><strong>Projection clamps at lane ends,</strong> so a vehicle still matched to the lane it is leaving appeared frozen. Path tracking now moves to a matching successor within 0.5 m of the end.</li>
+          <li><strong>Conflict zones from lane-polygon overlap were far too large.</strong> At intersections lanelet areas overlap beyond where vehicles can touch, so NPCs waiting at a stop line counted as "inside" the crossing's zone for minutes. Zones are now the <em>swept-path</em> intersection: points of one centerline within 2 m (two half-widths plus margin) of the other's.</li>
+          <li><strong>Phantom conflicts from paths that end inside a zone.</strong> 16–22 "conflicts" had the two entries 40–470 s apart: a vehicle whose tracked path ended inside the zone (despawn, path break at a lane change) never "cleared", so every later vehicle seemed to overlap it. Occupancy must now overlap while <em>both</em> vehicles are observed. Real conflicts: 0.</li>
+          <li><strong>"100% green" was checked rather than accepted.</strong> The unified colour hides the structure: P is 58% yellow, and the classifier produces red on hand-built close encounters. Green comes from NPCs always keeping a stopping margin.</li>
+          <li><strong>The map wasn't visible in the container.</strong> <code>dev.sh</code> now mounts <code>~/autoware_data/maps/Shinjuku-Map/map</code> read-only at <code>/map</code> (override: <code>CAV_MAP_DIR</code>).</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="head"><span class="num">04</span><span class="title">Attacks — part A: dense traffic and an informative honest intent</span><span class="pill done">Done</span></div>
+      <div class="body">
+        <p>
+          Two prerequisites before attacks can be meaningful. First, enough interacting traffic. Second,
+          an honest intent that actually says something: step 3 showed the envelope intent is barely
+          narrower than physical limits, so an intent attack against it would be invisible.
+        </p>
+
+        <h3>A1. Dense-traffic scene</h3>
+        <p>
+          <code>Assets/Awsim/Scenes/AutowareSimulationURPDense.unity</code> is a copy of the URP demo scene
+          with <code>Max Vehicle Count</code> 10 → 30. Nothing else differs; the original is untouched.
+          It was made as a file copy without the <code>.meta</code>, so Unity gave it its own GUID. It
+          contains both CavV2X publishers.
+        </p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>10-minute run from fresh Play</th><th>URP demo (10)</th><th>Dense (30)</th></tr></thead>
+            <tbody>
+              <tr><td>NPCs seen / present per minute</td><td>61 / 13–17</td><td>212 / 42–52</td></tr>
+              <tr><td>Stuck at the end</td><td>0</td><td>0</td></tr>
+              <tr><td>Sim-clock step p50 (frame rate)</td><td>≈17 ms</td><td>16.9 ms (≈56 fps)</td></tr>
+              <tr><td>Conflict zones / simultaneous approaches evaluated</td><td>1,532 / 27</td><td>12,938 / 237</td></tr>
+              <tr><td>Classified states</td><td>7,500</td><td>56,706</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Dense traffic exposes honest emergency braking</h3>
+        <p>
+          With 8× more interactions, the charts' red claims were contradicted 111 times (0.2% of states)
+          under the step 3 limit of −3.5 m/s². All of them involve a remote braking harder than that:
+        </p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Braking limit assumed</th><th>Contradicted (status only)</th><th>P red</th><th>P yellow</th></tr></thead>
+            <tbody>
+              <tr><td>−3.5 m/s² (measured envelope)</td><td>111</td><td>10.5%</td><td>54.8%</td></tr>
+              <tr><td>−4.5 (AWSIM SuddenStop = 4)</td><td>73</td><td>8.6%</td><td>56.7%</td></tr>
+              <tr><td>−20.5 (AWSIM AbsoluteStop = 20)</td><td><strong>0</strong></td><td>2.2%</td><td>63.0%</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul>
+          <li><strong>Every contradiction is an honest emergency stop.</strong> Assuming AbsoluteStop removes them all, but makes the charts far less decisive. That is the tension the trust module has to resolve: rare, honest, physically extreme braking versus the bounds that make charts useful.</li>
+          <li><strong>Real near-collisions occur.</strong> 6 zones had both vehicles inside at once, e.g. npc82/npc98 entering at 16.7 and 13.9 m/s. The charts flagged each: red-red, or merge-behind already impossible, just before entry.</li>
+        </ul>
+
+        <h3>A2. NPC plans: <code>NpcPlanPublisher</code></h3>
+        <p>
+          AWSIM's NPC speed logic is deterministic given one input, the distance to the nearest stop
+          point (front vehicle, red/yellow light, yield point). The decision step picks a mode at fixed
+          stopping-distance thresholds. The control step moves speed toward that mode's target at that
+          mode's rate:
+        </p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Mode</th><th>Target speed</th><th>Rate</th><th>Chosen when the stop point is within …</th></tr></thead>
+            <tbody>
+              <tr><td>Normal</td><td>lane speed limit</td><td>3 m/s²</td><td>— (default)</td></tr>
+              <tr><td>Slow</td><td>min(5 m/s, limit)</td><td>2</td><td>stop distance + 6 m, or turning (&gt;45° within 40 m)</td></tr>
+              <tr><td>Stop</td><td>0</td><td>2</td><td>v²/4 + 4.5 m</td></tr>
+              <tr><td>SuddenStop</td><td>0</td><td>4</td><td>v²/8 + 3 m</td></tr>
+              <tr><td>AbsoluteStop</td><td>0</td><td>20</td><td>v²/40 + 1.5 m</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          <code>Assets/CavV2X/Runtime/NpcPlanPublisher.cs</code> forward-simulates exactly that logic for
+          each NPC over 5 s, along the NPC's own <code>FollowingLanes</code>. It publishes
+          <code>autoware_perception_msgs/PredictedObjects</code> on <code>/awsim/ground_truth/plans</code> at
+          5 Hz, with poses every 0.2 s:
+        </p>
+        <ul>
+          <li><code>predicted_paths[0]</code> (confidence 1): <strong>the plan</strong>, with today's stop points frozen.</li>
+          <li><code>predicted_paths[1]</code> (confidence 0.5): <strong>the released profile</strong>, every stop point removed — what the NPC does if the light turns green now. An upper bound on its speed.</li>
+        </ul>
+        <p>
+          AWSIM internals are read by reflection (<code>TrafficSimulator._npcVehicleSimulator</code>,
+          <code>_vehicleConfig</code>, the decision step's private stop-distance helpers), so upstream
+          code is untouched. If they are renamed, the component logs one error and disables itself.
+          Menu: <em>AWSIM → CAV V2X → Add NPC Plan Publisher</em>.
+        </p>
+
+        <h3>How good are the plans?</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Ahead</th><th>|planned − realised speed| p50 / p90</th><th>within 0.5 m/s</th><th>faster / slower than planned</th></tr></thead>
+            <tbody>
+              <tr><td>+1 s</td><td>0.01 / 1.50 m/s</td><td>85.4%</td><td>12.5% / 2.2%</td></tr>
+              <tr><td>+3 s</td><td>0.02 / 4.80</td><td>76.3%</td><td>18.5% / 5.1%</td></tr>
+              <tr><td>+5 s</td><td>0.02 / 7.13</td><td>69.5%</td><td>24.1% / 6.5%</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          A median error of 0.01 m/s even 5 s ahead confirms the publisher reproduces AWSIM's logic.
+          The tail is the world changing, mostly in the NPC's favour (lights turn green), which is why
+          the released profile exists.
+        </p>
+
+        <h3>Honest intent: informativeness vs honesty</h3>
+        <p>
+          <code>PlanPolicy</code> claims the planned speed and acceleration range over the horizon, plus
+          margins. With the released profile, upper bounds come from the released path. Replayed against
+          ground truth, one intent per NPC per second, 10-minute dense run (<code>tools/plan_intents.py</code>):
+        </p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Policy (3 s horizon)</th><th>Honest intents broken</th><th>Speed width</th><th>Accel width</th></tr></thead>
+            <tbody>
+              <tr><td>Envelope ±3.5 m/s² (step 3)</td><td>2.1%</td><td>16.0 m/s</td><td>7.0 m/s²</td></tr>
+              <tr><td>Plan ±0.5 m/s, ±0.25 m/s²</td><td>26.9%</td><td>3.4</td><td>1.9</td></tr>
+              <tr><td>Plan ±1, ±0.5</td><td>21.9%</td><td>4.2</td><td>2.4</td></tr>
+              <tr><td>Plan + released ±0.5, ±0.25</td><td>11.7%</td><td>6.7</td><td>3.3</td></tr>
+              <tr><td><strong>Plan + released ±1, ±0.5 — new default</strong></td><td><strong>6.9%</strong></td><td><strong>7.5</strong></td><td><strong>3.8</strong></td></tr>
+              <tr><td>Same, 5 s horizon</td><td>9.2%</td><td>9.5</td><td>4.1</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul>
+          <li>The default intent is now about half as wide as the envelope. The OBU uses it for every NPC with a fresh plan (≈97% of intents; the ego and just-spawned NPCs fall back to the envelope). Config: <code>intent_source: plan</code>, <code>plan_margin_v</code>, <code>plan_margin_a</code>, <code>intent_horizon_s: 3.0</code>.</li>
+          <li><strong>Even a well-informed honest sender breaks its intent ≈7% of the time.</strong> The remainder matches "slower than planned" (5.1% at +3 s): new obstacles and emergency stops no plan can foresee. Consequence for the thesis: intent violation has to be graded evidence, not a verdict.</li>
+        </ul>
+        <h3>Does it make Wang's charts more decisive in real traffic?</h3>
+        <p>
+          The step 3 baseline was re-run on a 10-minute dense recording in which the OBUs broadcast
+          plan + released intents: 312 zones, 90,108 states, braking limit −3.5 m/s².
+        </p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Merge ahead (P)</th><th>Status only</th><th>With honest plan intent</th></tr></thead>
+            <tbody>
+              <tr><td>Yellow (depends on the remote)</td><td>56.4%</td><td><strong>33.6%</strong></td></tr>
+              <tr><td>Green (guaranteed)</td><td>34.8%</td><td><strong>49.7%</strong></td></tr>
+              <tr><td>Red (impossible)</td><td>8.8%</td><td>16.8%</td></tr>
+              <tr><td>Decision (23) = merge ahead</td><td>34.8%</td><td><strong>49.7%</strong></td></tr>
+              <tr><td>Claims contradicted by the outcome</td><td>0</td><td>6 states (2 events)</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul>
+          <li><strong>Theorem 2 holds in real traffic:</strong> the uncertain region shrinks by 40% and merge-ahead becomes a guaranteed choice in 50% of states instead of 35%. With the envelope intent (step 3) the effect was ≈1%.</li>
+          <li><strong>When an honest intent is broken, the charts are wrong.</strong> Both contradictions came from a remote slowing below its claim, so the chart called merge-ahead impossible when it wasn't. That is the conservative direction. The dangerous direction (chart says green, remote then speeds up beyond its claim) can't be tested here, because NPCs don't follow the charts' decisions. It needs the ego acting on the charts, which comes with the decision module.</li>
+          <li>This is the honest baseline the attack injector will be measured against: intents that are informative enough to matter, broken honestly ≈7% of the time.</li>
+        </ul>
+
+        <h3>Problems hit</h3>
+        <ul>
+          <li><strong>Inverting interval-mean speeds into point speeds</strong> (v<sub>k+1</sub> = 2·mean − v<sub>k</sub>) alternates and amplifies error. The decoder uses interval means directly.</li>
+          <li><strong>Adding C# while a Play-mode recording runs is risky:</strong> the next asset refresh recompiles and reloads the domain mid-Play. New scripts were written during a recording but compiled only after it ended.</li>
+          <li><strong>Lockfile check matched itself</strong> (<code>pgrep -f</code> in a shell) — bring-up Issue 04, corrected to <code>pgrep -x</code>.</li>
+          <li><strong>Bag size:</strong> a 10-minute dense run with plans is ≈660 MB.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="head"><span class="num">04</span><span class="title">Attacks — part B: injector, labels, impact on the charts</span><span class="pill wip">In progress</span></div>
+      <div class="body">
+        <p>
+          An attack injector between the OBUs and the channel falsifies the transmissions of chosen
+          attackers and labels every transmission with ground truth. With <code>attack: none</code> it
+          is an inert pass-through, so honest and attacked runs use the same pipeline.
+        </p>
+        <pre><code>/awsim/ground_truth/actors ─► obu_emulator ─► /v2x/obu ─► attack_injector ─► /v2x/tx ─► channel_emulator ─► /v2x/rx/…
+                                                                     └──► /v2x/ground_truth/labels  (never delivered)
+
+./dev.sh ros2 launch cav_v2x testbed.launch.py attack:=intent_shift attacker_fraction:=0.3 record:=true
+./dev.sh python3 tools/check_attacks.py bags/testbed_&lt;stamp&gt;_intent_shift --fraction 0.3
+./dev.sh python3 tools/attack_impact.py bags/testbed_&lt;stamp&gt;_intent_shift</code></pre>
+
+        <h3>Design</h3>
+        <ul>
+          <li><strong>One attack type per run</strong>, applied to a fraction of NPCs (VeReMi convention). Attackers are chosen by a hash of (seed, station id), so the same seed picks the same NPCs whatever order they spawn in. Explicit attackers can be named (<code>attackers: ["npc12"]</code>).</li>
+          <li><strong>The physical transmitter is never altered.</strong> The channel still decides range and loss from where the attacker really is; only the claims change. Sybil ghosts are radiated by their attacker.</li>
+          <li><strong>A label means "this claim is false", not "an attacker sent it".</strong> Each output is compared with the genuine original. A falsification that equals the truth (<code>const_speed 0</code> from a stopped car, a replay before any history exists) is labelled genuine. Labels join transmissions on (sender, kind, msg_count, stamp, targets).</li>
+          <li><strong>Falsified transmissions keep the attacker's own stamp and sequence numbers</strong>, so they can't be spotted by stale timestamps or sequence gaps unless that is the attack.</li>
+          <li>Status attacks leave the attacker's intents genuine; status/intent inconsistency is itself a detection cue.</li>
+        </ul>
+
+        <h3>Catalogue (<code>cav_v2x/attacks.py</code>)</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Attack</th><th>Label id</th><th>What the attacker claims</th></tr></thead>
+            <tbody>
+              <tr><td>const_pos / const_pos_offset</td><td>1 / 2</td><td>A fixed position (default: where the attack started) / true position + (25, 0) m</td></tr>
+              <tr><td>random_pos / random_pos_offset</td><td>3 / 4</td><td>Uniform in ±300 m around the start / true position + uniform ±50 m</td></tr>
+              <tr><td>const_speed / const_speed_offset</td><td>5 / 6</td><td>A fixed speed (0) / true speed + 8 m/s</td></tr>
+              <tr><td>random_speed / random_speed_offset</td><td>7 / 8</td><td>Uniform 0–17 m/s / true + uniform ±5 m/s</td></tr>
+              <tr><td>eventual_stop</td><td>9</td><td>After 5 s: standing still where it was then</td></tr>
+              <tr><td>disruptive</td><td>10</td><td>A random neighbour's latest kinematics, under its own id</td></tr>
+              <tr><td>data_replay</td><td>11</td><td>Its nearest neighbour's kinematics from 2 s ago, under its own id</td></tr>
+              <tr><td>delayed_messages</td><td>12</td><td>Its own kinematics from 2 s ago, stamped as current</td></tr>
+              <tr><td>ghost_sybil</td><td>16</td><td>Genuine messages plus 3 forged stations (kind "ghost") in a phantom platoon 12, 24, 36 m ahead, same speed and intent</td></tr>
+              <tr><td>intent_shift</td><td>101</td><td>Intent bounds shifted by −4 m/s and −1.5 m/s²: "I will be slower than I plan to be"</td></tr>
+              <tr><td>intent_equivocation</td><td>102</td><td>Different intents to different receivers (−/+ 4 m/s by receiver parity), each targeted. Needs ≥ 2 receivers.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          Status attacks 1–12 and 16 follow VeReMi Extension (Kamel et al., ICC 2020) and keep its
+          numbering. VeReMi's DoS variants (13–15, 17–19) are not implemented: the channel has no
+          bandwidth or congestion model, so a flood would be free and meaningless. 23 unit tests cover
+          every attack, including that none alters the physical transmitter.
+        </p>
+
+        <h3>Validation — dense scene, 30% attackers, 150 s per run</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Check (<code>tools/check_attacks.py</code>)</th><th>const_pos_offset</th><th>ghost_sybil</th><th>intent_shift</th></tr></thead>
+            <tbody>
+              <tr><td>Every radiated transmission has exactly one label; no orphan labels</td><td>50,826 ✓</td><td>88,885 ✓</td><td>50,893 ✓</td></tr>
+              <tr><td>GENUINE-labelled ones equal their OBU original</td><td>0 altered</td><td>0 altered</td><td>0 altered</td></tr>
+              <tr><td>Falsified ones differ from it</td><td>13,489 ✓</td><td>38,037 ✓</td><td>1,203 ✓</td></tr>
+              <tr><td>Attacker share (configured 30%)</td><td>24 / 72 (33%)</td><td>19 / 71 (27%)</td><td>20 / 65 (31%)</td></tr>
+              <tr><td>Attack-specific</td><td>claimed − true = (25.0, 0.0) on all</td><td>exactly 3 ghosts per attacker (57)</td><td>speed_max lowered on all</td></tr>
+              <tr><td>Falsified statuses reaching the ego</td><td>3,445</td><td>7,949</td><td>— (intents only)</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Impact on Wang's charts (<code>tools/attack_impact.py</code>)</h3>
+        <p>
+          For every state where the remote is an attacker whose latest message was falsified, the chart
+          is computed from the truth (true r₁, v₁, genuine intent) and from what was broadcast. A
+          <strong>lure</strong> is the dangerous case: the broadcast makes merge-ahead look guaranteed
+          (P green) when it is not. A <strong>block</strong> is the costly one: merge-ahead looks unsafe
+          when it was guaranteed. The claimed r₁ uses the falsification's component along the remote's
+          path.
+        </p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Attack (30% attackers)</th><th>States affected</th><th>Lure</th><th>Block</th><th>Other colour change</th></tr></thead>
+            <tbody>
+              <tr><td>const_pos_offset (25 m east)</td><td>3,059</td><td>2.4%</td><td>2.8%</td><td>3.3%</td></tr>
+              <tr><td>intent_shift (−4 m/s, −1.5 m/s²)</td><td>2,333</td><td><strong>11.0%</strong></td><td>0%</td><td>12.6%</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul>
+          <li><strong>The intent attack does what it was designed to do:</strong> only lures, never blocks. Typical case: a remote stopped 24.5 m from the zone whose genuine intent says it may pull away (yellow). The shifted intent claims it will stay slow, so a trusting ego sees merge-ahead as guaranteed. This is the threat the trust module must catch.</li>
+          <li>A fixed position offset matters only through its component along the remote's path, so an eastward 25 m lie moves r₁ by a few metres at most crossings, in either direction.</li>
+          <li>Ghost (Sybil) stations have no true counterpart, so this comparison doesn't apply; their impact needs a receiver-side analysis (next).</li>
+        </ul>
+
+        <h3>Problems hit</h3>
+        <ul>
+          <li><strong>rosbag2 loses 0.04–0.07% of <code>/v2x/obu</code></strong> in dense runs: a few messages at a time, at a few instants. The injector did receive them (it forwarded them), and <code>/v2x/tx</code> and the labels are complete. Raising the publisher's history depth from 100 to 1000 did not change it, so the loss is on the recorder side. The validator counts these as "recorder loss" (must stay under 0.1%), separate from "altered". Bring-up Issue 14.</li>
+          <li><strong>ROS message fields reject ints</strong> (<code>The 'x' field must be of type 'float'</code>). A test-helper bug, not an injector bug.</li>
+          <li><strong>The Unity Editor had closed between sessions,</strong> leaving <code>Temp/UnityLockfile</code>. It was relaunched with the corrected <code>pgrep -x</code> check (Issue 04).</li>
+        </ul>
+      </div>
+    </div>
+
+  </section>
+
+  <footer>
+    Part of Alireza Davoodi's MSc thesis work, Shiraz University of Technology.
+    Companion to “Bringing up AWSIM and Autoware on Linux”, which records every platform bug
+    patched along the way. Code: <code>~/Code/cav-v2x</code>; AWSIM: <code>~/Code/awsim</code>.
+  </footer>
+
+</div>

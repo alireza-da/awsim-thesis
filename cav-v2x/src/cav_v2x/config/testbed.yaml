@@ -1,0 +1,23 @@
+# Honest baseline: every actor transmits, the ego listens, ideal-but-latent channel.
+obu_emulator:
+  ros__parameters:
+    status_rate_hz: 10.0        # SAE J2735 BSM nominal rate
+    intent_rate_hz: 1.0
+    intent_horizon_s: 3.0         # plan+released intents: 6.9% honest violations at 3 s vs 9.2% at 5 s (tools/plan_intents.py)
+    intent_accel_max: 3.5         # measured AWSIM NPC envelope (tools/intent_compliance.py):
+    intent_decel_max: 3.5         #   honest senders break 0.30% of 5 s intents at +-3.5
+    intent_source: plan           # sender's own plan (/awsim/ground_truth/plans) when fresh, else the envelope
+    plan_margin_v: 1.0            # m/s added around the planned speed range
+    plan_margin_a: 0.5            # m/s^2 added around the planned acceleration range
+    include_ego: true
+    seed: 0
+
+channel_emulator:
+  ros__parameters:
+    receivers: ["ego"]          # station names: "ego" or "npc<N>"
+    range_m: 300.0              # typical DSRC / C-V2X sidelink range
+    base_loss: 0.0              # loss probability at 0 m
+    edge_loss: 0.0              # loss probability at range_m (quadratic in between)
+    delay_mean: 0.005           # s
+    delay_jitter: 0.002         # s, uniform +/-
+    seed: 0
