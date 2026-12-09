@@ -64,7 +64,7 @@ Settled architecture decisions:
 
 | Path | What |
 |---|---|
-| `~/Code/cav-v2x` | **Research repo** (git). ROS 2 Humble colcon workspace, run in Docker. |
+| `~/Code/awsim/cav-v2x` | **Research code.** ROS 2 Humble colcon workspace, run in Docker. Since 2026-12-09 a subfolder of the AWSIM repo (merged with history via `git subtree`); `~/Code/cav-v2x` is a symlink to it. Commit from `~/Code/awsim`; remote `mine` = github.com/alireza-da/awsim-thesis (public). |
 | `~/Code/cav-v2x/docs/cav-v2x-guide.html` | **Living build guide, the source of truth for steps 0–4.** Read it first. Its header says to republish it after every step. |
 | `~/Code/cav-v2x/docs/awsim-bringup.html` | Platform bug log (Issues 01–14). |
 | `~/Code/awsim` | AWSIM v2.0.1, Unity 6000.0.61f1, Shinjuku map. |
