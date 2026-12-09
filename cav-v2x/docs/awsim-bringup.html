@@ -853,7 +853,10 @@ for p in m.pointLayer:
         <div class="row symptom"><div class="lbl">Symptom</div><div class="c">
           <p>
             Commands published on <code>/control/command/control_cmd</code> and <code>/control/command/gear_cmd</code>
-            have no effect; the ego doesn't move and no error is printed.
+            have no effect; the ego doesn't move and AWSIM shows nothing. The only sign is a warning in
+            the publisher's log: <code>New subscription discovered on topic …, requesting incompatible QoS.
+            No messages will be sent to it. Last incompatible policy: DURABILITY</code>. (Not reproduced here;
+            this is rclpy Humble's standard warning. The working configuration was verified.)
           </p>
         </div></div>
         <div class="row cause"><div class="lbl">Cause</div><div class="c">
