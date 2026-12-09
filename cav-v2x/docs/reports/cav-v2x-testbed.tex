@@ -653,10 +653,10 @@ With AWSIM in Play mode, the following was verified from the container.
 \subsection{Step 1}
 \label{sec:res-step1}
 
-The validation of step 1 (\texttt{tools/check\_actors.py}, \SI{40}{\second} run) passed 13 of 13 checks. Table~\ref{tab:val1} gives the results reported in the build guide and the kind of evidence each provides.
+The validation of step 1 (\texttt{tools/check\_actors.py}, \SI{40}{\second} run) passed 13 of 13 checks. Table~\ref{tab:val1} gives seven of the 13 checks, as reported in the build guide; the remaining checks cover stamps, frame identifiers, identifiers, the class of the ego and its dimensions, and the speed and acceleration of the NPCs (count confirmed by reading \texttt{tools/check\_actors.py}).
 
 \begin{table*}[!t]
-\caption{Validation of the Ground-Truth Publisher (13 of 13 Checks Passed, \SI{40}{\second} Run)}
+\caption{Validation of the Ground-Truth Publisher (Subset of the 13 Checks, All 13 Passed, \SI{40}{\second} Run)}
 \label{tab:val1}
 \centering
 \footnotesize
@@ -717,10 +717,10 @@ where $\tau_{\mathrm{cfg}}$ is the configured delay and $\Delta t_{\mathrm{frame
 \label{sec:res-step3}
 
 \subsubsection{Numerical Verification of the Conflict Analysis}
-The numerical verification passed 11 of 11 checks with the parameters of Table~\ref{tab:wangparams} (Table~\ref{tab:verify}). In the table, $P_{\mathrm{g}}$ and $P_{\mathrm{r}}$ denote the green and red sets of $P$, and $u_1$ the input of the remote.
+The numerical verification passed 11 of 11 checks; the table shows a subset. (The script \texttt{tools/verify\_wang.py} reports 11 checks, two of them from inside loops; the count was confirmed by reading the code, not by a new run.) It was run with the parameters of Table~\ref{tab:wangparams} (Table~\ref{tab:verify}). In the table, $P_{\mathrm{g}}$ and $P_{\mathrm{r}}$ denote the green and red sets of $P$, and $u_1$ the input of the remote.
 
 \begin{table*}[!t]
-\caption{Numerical Verification of the Conflict Analysis of~\cite{wang2023conflict} (11 of 11 Checks Passed, Parameters of Table~I of~\cite{wang2023conflict})}
+\caption{Numerical Verification of the Conflict Analysis of~\cite{wang2023conflict} (Subset of the 11 Checks, All Passed, Parameters of Table~I of~\cite{wang2023conflict})}
 \label{tab:verify}
 \centering
 \footnotesize
@@ -729,7 +729,7 @@ The numerical verification passed 11 of 11 checks with the parameters of Table~\
 Check & Result \\
 \midrule
 $P_{\mathrm{g}} \Leftrightarrow P$ under $(a_{\mathrm{max},1}, a_{\mathrm{max},2})$; $\neg P_{\mathrm{r}} \Leftrightarrow P$ under $(a_{\mathrm{min},1}, a_{\mathrm{max},2})$; the same two for $Q$ & 0 disagreements, 4000 states \\
-``For all $u_1$'': random piecewise-constant input histories (994 states $\times$ 16) & 0 counterexamples in \num{28400} trials \\
+``For all $u_1$'': random piecewise-constant input histories & 0 counterexamples in \num{28400} chart-claim trials: 994 states $\times$ 16 random input histories ($\num{15904}$ pairs), each checked against the $P$ and $Q$ charts where the state is green or red (yellow states make no falsifiable claim) \\
 Range of Theorem~1, found by search against the closed form & \SI{123.74}{\metre} against \SI{123.74}{\metre} (paper: \SI{124}{\metre}) \\
 Overlap of $q_1$ and $q_2$ in Fig.~3(b) of~\cite{wang2023conflict}, for speeds satisfying \eqref{eq:overlap} & \SI{19.7}{\metre\per\second} (figure: approximately 20) \\
 Theorem~2: intent shrinks the yellow region (intent of Fig.~6 of~\cite{wang2023conflict}) & \SI{7.7}{\percent} $\rightarrow$ \SI{3.4}{\percent} of the $(v_2, r_2)$ chart; \SI{2.3}{\percent} $\rightarrow$ \SI{1.1}{\percent} of the $(r_1, r_2)$ chart \\
@@ -782,7 +782,7 @@ $[-4, +4]$, $[-5, +4]$ & \SI{0.30}{\percent} \\
 \end{itemize}
 
 \subsubsection{Charts on Real Traffic}
-Five recorded runs, approximately \SI{25}{\minute} of traffic, were analyzed. The useful one is the \SI{10}{\minute} run started from fresh traffic, with 61 NPCs, all moving in every minute. Table~\ref{tab:baseline} gives the results.
+Five recorded runs, approximately \SI{25}{\minute} of traffic, were analyzed. The useful one is the \SI{10}{\minute} run started from fresh traffic, with 61 NPCs, all moving in every minute. Table~\ref{tab:baseline} gives the results. The exact set of bags behind its totals was not recorded; the totals differ from those of the \SI{10}{\minute} URP demonstration run in Section~\ref{sec:res-step4a} (\num{1532} zones, 27 simultaneous approaches, \num{7500} states), so they probably cover more than that one run.
 
 \begin{table*}[!t]
 \caption{Charts of~\cite{wang2023conflict} on Honest AWSIM Traffic (URP Demo Scene, Recorded Runs of Step 3, Measured Urban Limits)}
@@ -1009,7 +1009,7 @@ Unity compilation & 0 \texttt{error CS} \\
 Closed-loop run, bag \texttt{testbed\_20261209\_\allowbreak 112150} & Full \SI{615}{\metre} route in \SI{89}{\second}; median lateral error \SI{0.05}{\metre}; no deadlock \\
 Decisions in that run & \num{2358} free, 306 \texttt{merge\_behind}, 97 \texttt{merge\_ahead} \\
 Yield & One merge-behind yield of \SI{1.2}{\second} to npc28 at arc \SI{556}{\metre}, braking at \SI{-4}{\metre\per\second\squared} \\
-Shutdown brake & Launch stopped at simulation time $t = \SI{32.0}{\second}$; last \texttt{control\_cmd} $-3.0$; ego from \SI{7.9}{\metre\per\second} to 0 in about \SI{3}{\second} \\
+Shutdown brake (separate run, bag \texttt{a6\_ctrl}) & Launch stopped about \SI{25}{\second} after start (\texttt{docker stop}, SIGINT); last \texttt{control\_cmd} at simulation time $t = \SI{32.01}{\second}$ was \SI{-3.0}{\metre\per\second\squared}; ego from \SI{7.92}{\metre\per\second} to \SI{0.00}{\metre\per\second} in about \SI{3.0}{\second} \\
 \bottomrule
 \end{tabularx}
 \end{table}

@@ -203,8 +203,8 @@ the thesis must outperform.
 - Parameters:
   - `route_lanelets`: if unset, a straight-ahead fallback is used, which may differ from the
     driven route.
-  - Remote limits: −3.5 / 3.5 / 17.
-  - Ego limits −4 / 1.5 / 8: placeholders, still to be measured.
+  - Remote limits (a_min [m/s²] / a_max [m/s²] / v_max [m/s]): −3.5 / 3.5 / 17.
+  - Ego limits (a_min [m/s²] / a_max [m/s²] / v_max [m/s]) −4 / 1.5 / 8: placeholders, still to be measured. (Since measured and set to −4 / 2.5 / 8; see the status update.)
   - Further parameters: `stop_margin_m` 2, `horizon_m` 100, `use_intent`.
 
 ### 4.2 `EgoRouteDriver` acceleration cap
@@ -228,10 +228,12 @@ The user chose the acceleration cap as the option with the fewest changes.
 ### 4.3 Known caveats in 5a
 
 1. Corner speed: the driver slows to 4.5 m/s in corners, which breaks the "full throttle to
-   v_max" assumption of merge-ahead for zones in corners. Fix it in one of two ways:
+   v_max" assumption of merge-ahead for zones in corners. Fix it in one of three ways:
    - set `ego_v_max` ≤ corner speed, or
    - make merge-ahead override the corner limit, or
    - pick routes that go straight through their zones.
+
+   Resolution: superseded by the Python tracker; merge-ahead now overrides the corner speed (the second option).
 2. Ego limits: the ego limits are placeholders.
 3. No car-following: a remote on the ego's own lane produces no zone.
 4. Stopped remotes: with v_min,1 = 0, a remote waiting at a red light makes the ego wait
