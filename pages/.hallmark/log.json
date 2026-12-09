@@ -1,0 +1,32 @@
+[
+ {
+  "shape": "Index-First",
+  "theme": "ink",
+  "axes": "light/grotesk-sans/chromatic-teal",
+  "hero": "Ledge",
+  "nav": "banner over a retracting bar",
+  "footer": "index columns",
+  "imagery": "Hairline figure, recomputed charts, one AWSIM slot",
+  "photos": [],
+  "entry": "index.html",
+  "fingerprint": "d80857",
+  "sections": [
+   "hero",
+   "record",
+   "claim",
+   "pipeline",
+   "progress",
+   "results",
+   "catalogue",
+   "footer"
+  ],
+  "signature": "the conflict zone drawn in hairline, the pointer picks who goes first",
+  "waived": [
+   "22",
+   "81"
+  ],
+  "prompt": "github io page for the MSc thesis fault-tolerant CAV testbed, with docs",
+  "date": "2026-12-09",
+  "mode": "build"
+ }
+]

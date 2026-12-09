@@ -9,6 +9,8 @@ trust-weighted conflict analysis for connected autonomous vehicles (CAVs).
 
 All documentation follows the IEEE-based standard in [STYLE.md](STYLE.md).
 
+The project site, https://alireza-da.github.io/fault-tolerant-cav/, presents the reports, progress and verified results. Its source is `pages/` at the repository root; the workflow `.github/workflows/pages.yml` builds both PDFs and deploys the site on every push to `thesis/cav-v2x` that touches `pages/` or `cav-v2x/docs/`.
+
 ## 1. Formal Documents (IEEEtran LaTeX)
 
 | Source | Title (short) | Updated when |

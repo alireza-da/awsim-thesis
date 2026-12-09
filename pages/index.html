@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fault-tolerant CAV: a V2X testbed for Byzantine messages</title>
+<meta name="description" content="MSc thesis testbed on AWSIM: conflict analysis for connected autonomous vehicles when V2X messages may lie. Reports, code and results.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@400;600;700&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<p class="banner"><span class="container">Revision 2026-12-09: step 5C, the honest closed loop, is in the <a href="#report">report</a>.</span></p>
+
+<header class="bar">
+  <nav class="container bar__inner" aria-label="Main">
+    <a class="wordmark" href="#top">fault-tolerant-cav</a>
+    <ul class="bar__links">
+      <li><a href="#report">Report</a></li>
+      <li><a href="#progress">Progress</a></li>
+      <li><a href="#results">Results</a></li>
+      <li><a href="https://github.com/alireza-da/fault-tolerant-cav/tree/thesis/cav-v2x">Code</a></li>
+    </ul>
+    <a class="btn btn--primary btn--small" href="reports/cav-v2x-testbed.pdf">Read</a>
+  </nav>
+</header>
+
+<main id="top">
+
+<section class="hero container" aria-labelledby="hero-head">
+  <figure class="hero__field" id="hairline-field">
+    <iframe class="hero__figure" src="figures/hairline-conflict.html?theme=light" title="Two connected cars at one conflict zone: point at a lane and that car goes first while the other yields" tabindex="-1" loading="eager"></iframe>
+    <figcaption>Point at a lane: that car goes first, the other yields.</figcaption>
+  </figure>
+  <div class="hero__base">
+    <h1 id="hero-head">What if the other car lies?</h1>
+    <div class="hero__side">
+      <p class="lead">A V2X testbed on AWSIM for conflict analysis under Byzantine messages.</p>
+      <div class="actions">
+        <a class="btn btn--primary" href="reports/cav-v2x-testbed.pdf">Read the testbed report</a>
+        <a class="btn" href="https://github.com/alireza-da/fault-tolerant-cav/tree/thesis/cav-v2x/cav-v2x">Browse the code</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="record container" id="report" aria-labelledby="report-head">
+  <div class="record__head">
+    <h2 id="report-head">The testbed report</h2>
+    <p class="meta">IEEEtran, 17 pages.</p>
+    <div class="actions">
+      <a class="btn btn--primary" href="reports/cav-v2x-testbed.pdf">PDF</a>
+      <a class="btn" href="https://github.com/alireza-da/fault-tolerant-cav/blob/thesis/cav-v2x/cav-v2x/docs/reports/cav-v2x-testbed.tex">LaTeX</a>
+    </div>
+  </div>
+  <ol class="tracks ruled">
+    <li><a href="reports/cav-v2x-testbed.pdf#section.1"><span class="tracks__n num">I</span><span class="tracks__t">Introduction</span><span class="tracks__d">The assumption the thesis drops</span></a></li>
+    <li><a href="reports/cav-v2x-testbed.pdf#section.2"><span class="tracks__n num">II</span><span class="tracks__t">Background and related work</span><span class="tracks__d">Charts and standards</span></a></li>
+    <li><a href="reports/cav-v2x-testbed.pdf#section.3"><span class="tracks__n num">III</span><span class="tracks__t">System architecture</span><span class="tracks__d">Topics and data flow</span></a></li>
+    <li><a href="reports/cav-v2x-testbed.pdf#section.4"><span class="tracks__n num">IV</span><span class="tracks__t">Implementation</span><span class="tracks__d">Steps 0 to 5A</span></a></li>
+    <li><a href="reports/cav-v2x-testbed.pdf#section.5"><span class="tracks__n num">V</span><span class="tracks__t">Verification and results</span><span class="tracks__d">Each step against ground truth</span></a></li>
+    <li><a href="reports/cav-v2x-testbed.pdf#section.6"><span class="tracks__n num">VI</span><span class="tracks__t">Limitations and future work</span><span class="tracks__d">Signals, attacks, trust</span></a></li>
+    <li><a href="reports/cav-v2x-testbed.pdf#section.7"><span class="tracks__n num">VII</span><span class="tracks__t">Conclusion</span><span class="tracks__d">And appendices</span></a></li>
+  </ol>
+</section>
+
+<section class="claim band" aria-labelledby="claim-head">
+  <div class="container claim__grid">
+    <div class="claim__text">
+      <h2 id="claim-head">Wang et al. assume every message is honest. This thesis does not.</h2>
+      <p>Their conflict charts tell a vehicle when merging ahead or behind is guaranteed. A sender that lies can make an unsafe merge look guaranteed. The testbed recomputes the charts, then attacks them.</p>
+    </div>
+    <figure class="claim__figure">
+      <img class="photo" src="charts/wang_charts.png" width="1100" height="924" alt="Four conflict charts recomputed from Wang et al.: green regions where a decision is guaranteed, yellow where it depends on the other vehicle, red where conflict is unavoidable.">
+      <figcaption>The charts of Wang et al., recomputed by the testbed. Green is guaranteed, yellow depends on the other vehicle, red is unavoidable.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="pipeline container" aria-labelledby="pipeline-head">
+  <h2 id="pipeline-head">From simulator to decision</h2>
+  <div class="pipeline__grid">
+    <div class="pipeline__shot photo" data-slot="awsim-dense" data-alt="AWSIM, Shinjuku map, Dense scene with 30 NPC vehicles and the connected ego">
+      <p class="slot-note">AWSIM screenshot: the Dense scene, Shinjuku map, 30 NPC vehicles.</p>
+    </div>
+    <ol class="stages ruled">
+      <li><span class="stages__t">AWSIM in Unity</span><span class="stages__d">Ground truth for every actor</span><code>/awsim/ground_truth/actors</code></li>
+      <li><span class="stages__t">OBU emulator</span><span class="stages__d">Status at 10 Hz, intent at 1 Hz</span><code>/v2x/obu</code></li>
+      <li><span class="stages__t">Attack injector</span><span class="stages__d">Makes chosen senders lie, labels each message</span><code>/v2x/tx</code></li>
+      <li><span class="stages__t">Channel emulator</span><span class="stages__d">Delay and loss per receiver</span><code>/v2x/rx/&lt;receiver&gt;</code></li>
+      <li><span class="stages__t">Connected ego</span><span class="stages__d">Acts on the charts through Autoware</span><code>/cav/ego/decision</code></li>
+    </ol>
+  </div>
+</section>
+
+<section class="progress container" id="progress" aria-labelledby="progress-head">
+  <h2 id="progress-head">Where the work stands</h2>
+  <ol class="steps">
+    <li><span class="steps__n num">0</span><span class="steps__t">ROS 2 sees AWSIM</span><span class="tag tag--in">Done</span></li>
+    <li><span class="steps__n num">1</span><span class="steps__t">Ground truth for every actor</span><span class="tag tag--in">Done</span></li>
+    <li><span class="steps__n num">2</span><span class="steps__t">V2X messages, OBU and channel</span><span class="tag tag--in">Done</span></li>
+    <li><span class="steps__n num">3</span><span class="steps__t">Honest baseline, charts checked</span><span class="tag tag--in">Done</span></li>
+    <li><span class="steps__n num">4</span><span class="steps__t">Attack injector and labels</span><span class="tag tag--on">In progress</span></li>
+    <li><span class="steps__n num">5</span><span class="steps__t">Connected ego in closed loop</span><span class="tag tag--on">In progress</span></li>
+    <li><span class="steps__n num">6</span><span class="steps__t">Trust module and adaptive charts</span><span class="tag tag--out">Planned</span></li>
+  </ol>
+</section>
+
+<section class="results container" id="results" aria-labelledby="results-head">
+  <h2 id="results-head">What has been verified</h2>
+  <table class="ledger">
+    <caption class="visually-hidden">Verified results with their conditions</caption>
+    <thead><tr><th scope="col">Check</th><th scope="col">Result</th><th scope="col">Conditions</th></tr></thead>
+    <tbody>
+      <tr><td>Charts against direct simulation</td><td class="figure">0 disagreements in 4000 states</td><td>Step 3</td></tr>
+      <tr><td>Chart claims under random trials</td><td class="figure">0 counterexamples in 28,400</td><td>Step 3</td></tr>
+      <tr><td>Red claims on honest urban traffic</td><td class="figure">0 contradicted</td><td>Step 4A, measured limits</td></tr>
+      <tr><td>Intent-shift attack</td><td class="figure">Lures in 11.0% of states</td><td>Step 4B, 30% attackers</td></tr>
+      <tr><td>Honest closed loop</td><td class="figure">88 interactions, 0 conflicts</td><td>Step 5C, 4 of 8 stalled at a red</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="catalogue container" aria-labelledby="catalogue-head">
+  <h2 id="catalogue-head">More of the record</h2>
+  <ul class="shelf ruled">
+    <li><a href="reports/awsim-platform-issues.pdf">AWSIM platform issues</a><span>9 pages, Issues 01 to 17</span><span class="tag tag--in">PDF</span></li>
+    <li><a href="https://github.com/alireza-da/fault-tolerant-cav/blob/thesis/cav-v2x/cav-v2x/docs/HANDOFF-step5.md">Handoff from step 5</a><span>Plan for steps 5A to 5H</span><span class="tag tag--out">Markdown</span></li>
+    <li><a href="https://github.com/alireza-da/fault-tolerant-cav/blob/thesis/cav-v2x/cav-v2x/docs/STYLE.md">Documentation standard</a><span>IEEE-based rules for every document</span><span class="tag tag--out">Markdown</span></li>
+    <li><a href="https://github.com/alireza-da/fault-tolerant-cav/blob/thesis/cav-v2x/cav-v2x/docs/reports/references.bib">Bibliography</a><span>Sources for both reports</span><span class="tag tag--out">BibTeX</span></li>
+  </ul>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="container foot__cols">
+    <div>
+      <h2 class="foot__h">Thesis</h2>
+      <p>MSc thesis, Shiraz University of Technology. Alireza Davoodi, supervised by Dr. Omid Boushehrian.</p>
+    </div>
+    <div>
+      <h2 class="foot__h">Code</h2>
+      <ul>
+        <li><a href="https://github.com/alireza-da/fault-tolerant-cav/tree/thesis/cav-v2x/cav-v2x">ROS 2 workspace</a></li>
+        <li><a href="https://github.com/alireza-da/fault-tolerant-cav/tree/thesis/cav-v2x/Assets/CavV2X">Unity publishers</a></li>
+        <li><a href="https://github.com/alireza-da/fault-tolerant-cav/tree/thesis/cav-v2x/cav-v2x/docs">Documentation</a></li>
+              </ul>
+    </div>
+    <div class="foot__cite">
+      <h2 class="foot__h">Cite</h2>
+<pre><code>@techreport{davoodi2026testbed,
+  author      = {Davoodi, Alireza},
+  title       = {A {V2X} Testbed on {AWSIM}},
+  institution = {Shiraz Univ. of Technology},
+  year        = {2026}
+}</code></pre>
+    </div>
+  </div>
+  <p class="container foot__credit">Figure drawn with Hairline (MIT).</p>
+</footer>
+
+<script>window.hallmarkSlots = (m) => { for (const [k, v] of Object.entries(m)) { const s = document.querySelector(`[data-slot="${k}"]`); if (!s) continue; const im = new Image(); im.src = typeof v === 'string' ? v : v.src; im.alt = (typeof v === 'object' && v.alt) || s.dataset.alt || ''; s.querySelectorAll(':scope > img').forEach((o) => o.remove()); s.prepend(im); } };
+document.querySelectorAll('[data-slot] img').forEach((i) => { if (i.complete && !i.naturalWidth) i.remove(); else i.addEventListener('error', () => i.remove(), { once: true }); });</script>
+</body>
+</html>

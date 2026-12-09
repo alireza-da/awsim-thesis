@@ -1,0 +1,55 @@
+name: Thesis site
+
+on:
+  push:
+    branches: [thesis/cav-v2x]
+    paths: ['pages/**', 'cav-v2x/docs/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            pages
+            cav-v2x/docs
+      - name: Install TeX Live
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends latexmk texlive-latex-recommended \
+            texlive-latex-extra texlive-publishers texlive-science texlive-fonts-recommended
+      - name: Build the reports
+        working-directory: cav-v2x/docs/reports
+        run: |
+          latexmk -pdf -interaction=nonstopmode cav-v2x-testbed.tex
+          latexmk -pdf -interaction=nonstopmode awsim-platform-issues.tex
+      - name: Assemble the site
+        run: |
+          mkdir -p _site/reports _site/charts
+          cp -r pages/index.html pages/styles.css pages/tokens.css pages/base.css pages/figures _site/
+          cp cav-v2x/docs/reports/*.pdf _site/reports/
+          cp cav-v2x/docs/figures/*.png _site/charts/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
