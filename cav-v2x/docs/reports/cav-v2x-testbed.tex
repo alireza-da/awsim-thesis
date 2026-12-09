@@ -1,0 +1,1216 @@
+% CAV V2X testbed: design, implementation and verification.
+% Technical report, IEEEtran journal class. Source: ../cav-v2x-guide.html (living build guide).
+% Build in docs/reports/: latexmk -pdf cav-v2x-testbed.tex  (or: tectonic cav-v2x-testbed.tex)
+\documentclass[journal]{IEEEtran}
+
+\usepackage[T1]{fontenc}
+\usepackage{cite}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\interdisplaylinepenalty=2500
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{siunitx}
+\usepackage{listings}
+\usepackage{url}
+
+\sisetup{per-mode=symbol}
+
+\lstset{
+  basicstyle=\ttfamily\scriptsize,
+  columns=fixed,
+  keepspaces=true,
+  breaklines=true,
+  showstringspaces=false,
+  frame=tb,
+  captionpos=t,
+  xleftmargin=0pt,
+  framexleftmargin=0pt
+}
+
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% Float placement: the report carries many tables.
+\makeatletter
+\@ifundefined{extrafloats}{}{\extrafloats{100}}
+\makeatother
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.8}
+\renewcommand{\dbltopfraction}{0.9}
+\renewcommand{\dblfloatpagefraction}{0.8}
+\setcounter{topnumber}{4}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{6}
+\setcounter{dbltopnumber}{4}
+
+\begin{document}
+
+\title{A V2X Testbed on AWSIM for Fault-Tolerant Cooperative Maneuvering: Design, Implementation and Verification}
+
+\author{Alireza~Davoodi%
+\thanks{A. Davoodi is with Shiraz University of Technology, Shiraz, Iran. This report is part of the author's MSc thesis work, supervised by Dr. Omid Boushehrian.}%
+\thanks{Revision 2026-12-09. The report describes the repository github.com/alireza-da/fault-tolerant-cav, branch \texttt{thesis/cav-v2x}, at commit \texttt{b27a5894}.}}
+
+\markboth{Technical Report, Revision 2026-12-09}{Davoodi: A V2X Testbed on AWSIM for Fault-Tolerant Cooperative Maneuvering}
+
+\maketitle
+
+\begin{abstract}
+Conflict analysis for cooperative maneuvering with status and intent sharing over vehicle-to-everything (V2X) communication assumes that every received message is honest. This report documents a testbed built for a thesis that drops this assumption for connected autonomous vehicles (CAVs). The testbed extends the AWSIM simulator with ground-truth publishers for every actor and for the plans of non-player character (NPC) vehicles. It adds a Robot Operating System 2 (ROS 2) layer with emulated on-board units (OBUs), a per-receiver channel emulator, an attack injector that labels every transmission with ground truth, and a connected ego vehicle that acts on the conflict charts through the Autoware control interface of the simulator. The conflict analysis was verified against direct simulation of its underlying model with 0 disagreements in 4000 states and 0 counterexamples in \num{28400} trials. On honest urban traffic, no red chart claim was contradicted under the measured limits; in dense traffic, all 111 contradictions under a braking limit of \SI{-3.5}{\metre\per\second\squared} were honest emergency stops. An honest intent derived from the NPC plans was broken in \SI{6.9}{\percent} of cases and reduced the undecided (yellow) share of merge-ahead states from \SI{56.4}{\percent} to \SI{33.6}{\percent}. An intent-shift attack with \SI{30}{\percent} attackers produced lures, in which merging ahead falsely appeared guaranteed, in \SI{11.0}{\percent} of the evaluated states and no blocks. In closed loop, the ego vehicle completed a \SI{615}{\metre} route in \SI{89}{\second}. Honest and attacked closed-loop experiments and the trust module remain future work.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Attack injection, AWSIM, conflict analysis, connected autonomous vehicles, cooperative maneuvering, misbehavior detection, Robot Operating System 2, simulation testbed, vehicle-to-everything communication.
+\end{IEEEkeywords}
+
+% =====================================================================
+\section{Introduction}
+\label{sec:intro}
+
+\IEEEPARstart{W}{ang} et al.~\cite{wang2023conflict} analyzed cooperative maneuvering between two vehicles that approach a common conflict zone and share their status and intent via vehicle-to-everything (V2X) communication. Their conflict charts state, for each joint state, whether merging ahead of or behind the other vehicle is guaranteed, depends on the other vehicle, or is impossible. The analysis assumes that every status and intent message is honest.
+
+The MSc thesis \emph{Proposing a model for enhancing fault tolerance in connected autonomous vehicle environments} drops that assumption for connected autonomous vehicles (CAVs): messages may be Byzantine, that is, a sender may transmit claims that are precisely wrong. The thesis adds a trust-weighted conflict analysis. Evaluating such an analysis requires an environment in which vehicles share status and intent over a simulated V2X channel, in which some senders are Byzantine, and in which the ground truth behind every claim is recorded.
+
+This report documents that testbed. It was obtained by turning a single-vehicle installation of the AWSIM simulator~\cite{awsim} (version 2.0.1, Unity~\cite{unity6} 6000.0.61f1, Universal Render Pipeline (URP), Shinjuku map) into an environment in which vehicles share status and intent over a simulated V2X channel, including Byzantine senders, for the evaluation of trust-weighted conflict analysis. The V2X layer runs on the Robot Operating System 2 (ROS 2)~\cite{macenski2022ros2}, distribution Humble. The report is derived from the living build guide of the testbed, which is updated as each step is completed; Table~\ref{tab:progress} gives the state of the seven steps at this revision.
+
+The report presents the architecture of the testbed and the reasons for its main decisions (Section~\ref{sec:arch}); the implementation of steps 0 to 5A, including the problems encountered (Section~\ref{sec:impl}); and the verification of each step, which includes a numerical verification of the conflict analysis of~\cite{wang2023conflict}, a measurement of how honest simulated traffic relates to it, and a first measurement of the impact of attacks on the charts (Section~\ref{sec:results}). Section~\ref{sec:background} gives the background and related work, Section~\ref{sec:limits} the known limitations and the next steps, and Section~\ref{sec:conclusion} concludes. The appendices give the commands, software environment and parameters needed to reproduce the results.
+
+Platform problems met while bringing up AWSIM and Autoware on Linux are recorded in a companion technical note~\cite{davoodi2026platform}. This report refers to them by their stable issue numbers (Issue~04 to Issue~17).
+
+\begin{table}[!t]
+\caption{Progress of the Testbed at Revision 2026-12-09}
+\label{tab:progress}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}lYL{1.55cm}@{}}
+\toprule
+Step & Content & State \\
+\midrule
+0 & ROS 2 environment that sees the Data Distribution Service (DDS) graph of AWSIM & Done \\
+1 & Ground-truth state for every actor, published from Unity & Done \\
+2 & V2X message package, on-board unit (OBU) emulator, channel emulator, recorder & Done \\
+3 & Honest two-vehicle baseline; numerical check of the conflict charts of~\cite{wang2023conflict} & Done \\
+4 & Attack injector (VeReMi set and conflicting intent), ground-truth labels & In progress (part A done, part B in progress) \\
+5 & Connected ego: closed loop on the charts of~\cite{wang2023conflict} (the trusting baseline), honest and attacked runs & In progress (part A done) \\
+6 & Trust module, adaptive charts, comparison against a plausibility baseline & Planned \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =====================================================================
+\section{Background and Related Work}
+\label{sec:background}
+
+\subsection{Conflict Analysis With Status and Intent Sharing}
+\label{sec:wang}
+
+The model of Wang et al.~\cite{wang2023conflict} considers two vehicles that move on one-dimensional paths towards a fixed conflict zone: a remote vehicle, indexed 1, and the ego vehicle, indexed 2. For vehicle $i$, $r_i$ denotes the distance to the zone and $v_i$ the speed. The acceleration of each vehicle is bounded by $a_{\mathrm{min},i}$ and $a_{\mathrm{max},i}$, and its speed saturates at $v_{\mathrm{min},i}$ and $v_{\mathrm{max},i}$. The vehicle dynamics are model (1)--(2) of~\cite{wang2023conflict}. The distance $s$ that a vehicle must cover to clear the zone is the zone length plus the vehicle length.
+
+Two propositions are analyzed. Under merge ahead, $P$, the ego has cleared the zone when the remote reaches it. Under merge behind, $Q$, the remote has cleared the zone before the ego enters it. Each proposition is classified as green (guaranteed whatever the remote does), yellow (dependent on the remote) or red (impossible). The boundaries $p_1$ and $p_2$ for $P$ and $q_1$ and $q_2$ for $Q$ are bounds on the distance $r_2$ of the ego; they are given in Appendix~B of~\cite{wang2023conflict} and built from kinematic expressions (50)--(53) and (56)--(59) of~\cite{wang2023conflict}. The colored sets are defined by \cite[Eqs.~(14)--(19)]{wang2023conflict}. They are combined into unified charts, and the decision rule \cite[Eq.~(23)]{wang2023conflict} selects merge ahead, merge behind or no decision. Theorem~1 of~\cite{wang2023conflict} gives a range for the analysis.
+
+An intent, as in Definition~2 of~\cite{wang2023conflict}, bounds the speed and acceleration of the sender over a validity window. Intent-restricted charts are given by \cite[Eqs.~(24)--(29)]{wang2023conflict}. By Theorem~2 of~\cite{wang2023conflict}, intent shrinks the yellow region, so that trusted intent enlarges both the green and the red regions. By Corollary~1, a deterministic intent leaves no yellow region. The controllers that execute the two maneuvers are \cite[Eqs.~(35)--(39)]{wang2023conflict}. Rule~(23) gives no action in the yellow or red case, so merging behind is not an unconditional fallback; it requires $Q$ to be green and the status to be true.
+
+The parameters of Table~I of~\cite{wang2023conflict}, which the verification in Section~\ref{sec:res-step3} uses, are listed in Table~\ref{tab:wangparams}. The present testbed generalizes the zone length per vehicle, as described in Section~\ref{sec:impl-step3}.
+
+\begin{table}[!t]
+\caption{Parameters of Table~I of~\cite{wang2023conflict}, as Read From a Rendered Page of the Paper}
+\label{tab:wangparams}
+\centering
+\footnotesize
+\begin{tabular}{@{}lll@{}}
+\toprule
+Quantity & Remote (vehicle 1) & Ego (vehicle 2) \\
+\midrule
+Acceleration $a$ (\si{\metre\per\second\squared}) & $[-4, 2]$ & $[-8, 4]$ \\
+Speed $v$ (\si{\metre\per\second}) & $[20, 35]$ & $[0, 35]$ \\
+\midrule
+Zone length $L$ & \multicolumn{2}{l}{\SI{20}{\metre}} \\
+Vehicle length $l$ & \multicolumn{2}{l}{\SI{5}{\metre}} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{V2X Message Standards}
+
+Status messages in deployed V2X systems are the basic safety message (BSM) of SAE J2735~\cite{sae_j2735} and the cooperative awareness message (CAM) of ETSI EN 302 637-2~\cite{etsi_cam}. No standard message carries the intent bounds of~\cite{wang2023conflict}. A range of \SI{300}{\metre} is typical for dedicated short-range communications (DSRC) and the cellular V2X (C-V2X) sidelink.
+
+\subsection{Related Work}
+
+Table~\ref{tab:landscape} summarizes the projects surveyed before the testbed was built and the use made of each. AutowareV2X~\cite{asabe2023autowarev2x} is the closest reference design, but it is built for real radios and no AWSIM integration of it was found. The ETSI message packages for ROS~\cite{etsi_its_messages} are an option for standards-grounded status messages. The ms-van3t framework~\cite{malinverno2020msvan3t} and its successor VaN3Twin provide a full network-simulator V2X stack but no bridge to ROS 2 or AWSIM. The VeReMi Extension dataset~\cite{kamel2020veremi} and VeReMi NextGen~\cite{veremi_nextgen} define the attack taxonomy adopted in step 4, and F2MD~\cite{kamel2020f2md}, built on Veins~\cite{sommer2011veins}, provides the plausibility-check detectors against which the trust module is to be compared. DMAVA (2026) showed that AWSIM with several Autoware instances is possible, but it needs one complete stack per vehicle.
+
+\begin{table*}[!t]
+\caption{Projects Surveyed and Their Use in the Testbed}
+\label{tab:landscape}
+\centering
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}L{3.6cm}YY@{}}
+\toprule
+Project & Offering & Use in this testbed \\
+\midrule
+AutowareV2X~\cite{asabe2023autowarev2x} & Autoware add-on on the Vanetza ETSI stack; conversion of CAM, collective perception message (CPM) and decentralized environmental notification message (DENM) to and from ROS 2; approximately \SI{30}{\milli\second} CPM latency in field tests. & Reference design. Built for real radios; no AWSIM integration found. \\
+\texttt{etsi\_its\_messages}~\cite{etsi_its_messages} & ROS 2 Humble packages for CAM, CPM, DENM and the draft maneuver coordination message (MCM); installable with \texttt{apt}. & Option for standards-grounded status messages. No standard carries the intent bounds of~\cite{wang2023conflict}. \\
+ms-van3t~\cite{malinverno2020msvan3t} / VaN3Twin & ns-3 V2X stack; IEEE 802.11p, Long Term Evolution V2X (LTE-V2X) and New Radio V2X (NR-V2X); ray-traced channel; co-simulation with CARLA and SUMO. & Too heavy; no ROS 2 or AWSIM bridge. Related work. \\
+VeReMi Extension~\cite{kamel2020veremi} / NextGen~\cite{veremi_nextgen} & Standard misbehavior attack taxonomy: position, speed, replay, Sybil, denial of service (DoS); NextGen adds feigned braking and more. & Attack definitions adopted for comparability. \\
+F2MD~\cite{kamel2020f2md} & Reference misbehavior detectors (plausibility checks) on Veins~\cite{sommer2011veins}. & Baseline to compare the trust module against. \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+% =====================================================================
+\section{System Architecture}
+\label{sec:arch}
+
+\subsection{Overview}
+
+Listing~\ref{lst:arch} shows the architecture. On the simulator side, AWSIM runs in Unity with the URP. The ego vehicle, a Lexus, is to feed its sensors to Autoware~\cite{kato2018autoware} running in Docker at a later stage, and the \texttt{ActorStatePublisher} component publishes the ground truth of every actor. On the ROS side, a Python V2X layer, run through \texttt{./dev.sh}, comprises the OBU emulator, the attack injector, the channel emulator, the ego application and a recorder. In the diagram, the trust stage of the ego application is planned for step 6; the current ego application is the trusting baseline (Section~\ref{sec:impl-step5}).
+
+\begin{lstlisting}[caption={Architecture of the testbed (redrawn from the build guide).},label={lst:arch}]
+AWSIM (Unity, URP)
+ +- Ego Lexus --sensors--> Autoware (Docker)       [later]
+ +- ActorStatePublisher -> /awsim/ground_truth/actors
+                 (TrackedObjects, map frame, sim time)
+
+Python V2X layer (ROS 2 Humble, run via ./dev.sh)
+ +- OBU emulator      per actor: ground truth ->
+ |                    Status + Intent messages
+ +- Attack injector   per-actor profile; logs ground
+ |                    truth separately
+ +- Channel emulator  range, delay, loss, rate ->
+ |                    /v2x/rx/<receiver>
+ +- Ego application   trust -> Wang conflict charts ->
+ |                    decision -> /control/command/*
+ +- Recorder          rosbag of everything
+\end{lstlisting}
+
+\subsection{Data Flow and Topics}
+
+Listing~\ref{lst:pipeline} shows the message pipeline as of step 4B, and Table~\ref{tab:topics} lists the topics. Ground truth flows from the Unity publishers into the OBU emulator, whose genuine transmissions pass through the attack injector to the channel emulator; the channel emulator delivers them to per-receiver inboxes. The attack labels are published separately and are never delivered to receivers.
+
+\begin{lstlisting}[caption={Message pipeline as of step 4B (redrawn from the build guide).},label={lst:pipeline}]
+/awsim/ground_truth/actors
+   |
+   v
+obu_emulator
+   |  /v2x/obu
+   v
+attack_injector ---> /v2x/ground_truth/labels
+   |                 (never delivered)
+   |  /v2x/tx
+   v
+channel_emulator
+   |
+   v
+/v2x/rx/...
+\end{lstlisting}
+
+\begin{table*}[!t]
+\caption{Topics of the Testbed}
+\label{tab:topics}
+\centering
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}L{4.9cm}L{4.4cm}YL{2.4cm}@{}}
+\toprule
+Topic & Type or content & Publisher $\rightarrow$ consumer & Rate \\
+\midrule
+\texttt{/clock} & Simulation clock & AWSIM & approx. \SI{99}{\hertz} \\
+\texttt{/vehicle/status/velocity\_status} & Ego velocity & AWSIM & approx. \SI{30}{\hertz} \\
+\texttt{/awsim/ground\_truth/actors} & \texttt{autoware\_perception\_msgs/\allowbreak TrackedObjects} & \texttt{ActorStatePublisher} (Unity) & \SI{20}{\hertz} \\
+\texttt{/awsim/ground\_truth/plans} & \texttt{autoware\_perception\_msgs/\allowbreak PredictedObjects} & \texttt{NpcPlanPublisher} (Unity) & \SI{5}{\hertz} \\
+\texttt{/v2x/obu} & Genuine OBU transmissions & \texttt{obu\_emulator} $\rightarrow$ \texttt{attack\_injector} & Status \SI{10}{\hertz}, intent \SI{1}{\hertz} per station \\
+\texttt{/v2x/tx} & \texttt{V2xTransmission} & \texttt{attack\_injector} (\texttt{obu\_emulator} before step 4B) $\rightarrow$ \texttt{channel\_emulator} & -- \\
+\texttt{/v2x/ground\_truth/labels} & Attack labels; never delivered & \texttt{attack\_injector} $\rightarrow$ recorder & -- \\
+\texttt{/v2x/rx/<receiver>/status} & \texttt{V2xStatus} & \texttt{channel\_emulator} $\rightarrow$ receiver & -- \\
+\texttt{/v2x/rx/<receiver>/intent} & \texttt{V2xIntent} & \texttt{channel\_emulator} $\rightarrow$ receiver & -- \\
+\texttt{/control/command/control\_cmd} & \texttt{autoware\_control\_msgs/Control} & \texttt{ego\_app} $\rightarrow$ \texttt{AccelVehicleRos2Input} (AWSIM) & \SI{20}{\hertz} \\
+\texttt{/control/command/gear\_cmd} & \texttt{DRIVE}, latched & \texttt{ego\_app} $\rightarrow$ AWSIM & -- \\
+\texttt{/cav/ego/decision} & JSON, one per tick & \texttt{ego\_app} $\rightarrow$ recorder & \SI{20}{\hertz} \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsection{Design Decisions}
+\label{sec:decisions}
+
+The following decisions shape the architecture.
+
+\begin{itemize}
+\item One ego vehicle plus V2X-emitting non-player character (NPC) vehicles was chosen instead of several Autoware instances. The remote vehicle of~\cite{wang2023conflict} may be human-driven, so it needs to emit messages, not to be autonomous. Byzantine senders must send precisely wrong messages, which is a property of the publisher. Finally, the 15~GiB of random-access memory of the machine fits AWSIM plus one Autoware instance, not two.
+\item Custom messages are used only on the Python side. ROS2ForUnity needs generated C\# assemblies plus native type-support libraries for every custom message, whereas Python needs an ordinary \texttt{colcon} build. Unity therefore publishes with message types it already ships.
+\item The channel is per receiver. A plain ROS topic is a perfect broadcast, in which every subscriber receives every message instantly. That cannot model loss, delay, or the sending of different intents to different neighbors, which is one of the attacks considered in the thesis.
+\item The ego can be driven without new Unity code. The stock \texttt{AccelVehicleRos2Input} of AWSIM already subscribes to \texttt{/control/command/control\_cmd}; the Python decision application publishes there, which is the same contract that Autoware uses.
+\item AWSIM runs on the URP; the High Definition Render Pipeline renders black on this machine. Research logic is written in Python, and Unity C\# is used only for adapters.
+\end{itemize}
+
+\subsection{Conventions}
+
+The repository follows these conventions. Research logic is placed in pure modules without ROS dependencies, each with \texttt{pytest} tests, and the ROS nodes are thin. Simulation time is used everywhere, and every random number generator is seeded from the YAML configuration. Ground truth and labels never reach receiver-side code; simulator truth may be used to evaluate, never as sensor evidence for detection. Each step ends with a \texttt{tools/check\_*.py} validator that prints numbers. New AWSIM components read AWSIM internals by reflection rather than editing upstream code.
+
+% =====================================================================
+\section{Implementation}
+\label{sec:impl}
+
+This section describes each step in order. The commands for each step are collected in Appendix~\ref{app:commands} and the parameters in Appendix~\ref{app:params}.
+
+% ---------------------------------------------------------------------
+\subsection{Step 0: ROS 2 Environment That Sees AWSIM}
+\label{sec:impl-step0}
+
+Step 0 is complete. No ROS installation on the host was used. The Autoware container image, already pulled for the bring-up, ships ROS 2 Humble, \texttt{rclpy}, CycloneDDS~\cite{cyclonedds}, \texttt{colcon} and the Autoware message packages, which is everything needed to run nodes and to build pure-Python packages. Avoiding a host installation also honors the AWSIM warning never to have ROS sourced in the shell that launches Unity.
+
+The assumption that this image could also compile was corrected in step 2. The image lists \texttt{g++} and the ROS \texttt{-dev} packages as installed, but the slimming of the image deleted their headers and compiler back ends (Issue~10). Message packages are therefore built in \texttt{ros:humble-ros-base} by \texttt{./build.sh} (Section~\ref{sec:impl-step2}).
+
+The research code resides in \texttt{cav-v2x/} inside the AWSIM repository (\texttt{\textasciitilde/Code/awsim/cav-v2x}; \texttt{\textasciitilde/Code/cav-v2x} is a symbolic link to it). Its launcher, \texttt{dev.sh}, runs any command on the DDS domain of AWSIM (Listing~\ref{lst:dev}). It runs the Autoware image with \texttt{-{}-network host -{}-ipc host}, with the same \texttt{\textasciitilde/cyclonedds.xml} and \texttt{RMW\_IMPLEMENTATION} that Unity uses, as the host user (so that build outputs remain owned by the user), and with the repository mounted at \texttt{/ws}. It sources \texttt{/ws/install/setup.bash} automatically once the workspace is built.
+
+\subsubsection{Implementation Issues}
+CycloneDDS logs a deprecation warning for \texttt{MinimumSocketReceiveBufferSize} in \texttt{\textasciitilde/cyclonedds.xml}; the setting is now \texttt{SocketReceiveBufferSize min="..."}. The warning is harmless.
+
+% ---------------------------------------------------------------------
+\subsection{Step 1: Ground-Truth State for Every Actor}
+\label{sec:impl-step1}
+
+Step 1 is complete. A Unity component publishes the pose, velocity, acceleration and yaw rate of the ego and of every NPC, at simulation time, in the \texttt{map} frame of Autoware. Table~\ref{tab:files1} lists the files added, Table~\ref{tab:layout} the message layout, and Listing~\ref{lst:step1} the commands.
+
+\begin{table}[!t]
+\caption{Files Added in Step 1}
+\label{tab:files1}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}L{3.7cm}Y@{}}
+\toprule
+File & Role \\
+\midrule
+\texttt{Assets/CavV2X/Runtime/\allowbreak ActorStatePublisher.cs} & The publisher. Self-driving \texttt{MonoBehaviour}; no change to the scene class of AWSIM. \\
+\texttt{Assets/CavV2X/Editor/\allowbreak CavV2XSetup.cs} & Menu AWSIM $\rightarrow$ CAV V2X $\rightarrow$ Add / Remove Actor State Publisher; saves the scene. \\
+\texttt{cav-v2x/tools/\allowbreak check\_actors.py} & Validation against the independent outputs of AWSIM (Section~\ref{sec:res-step1}). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[!t]
+\caption{Layout of the Ground-Truth Message}
+\label{tab:layout}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}L{2.1cm}Y@{}}
+\toprule
+Field & Content \\
+\midrule
+\texttt{header} & \texttt{frame\_id: map}; stamp from the simulation clock of AWSIM at the sampling step. \\
+\texttt{object\_id} & Byte 0 is the kind (1 ego, 2 NPC); bytes 12--15 are the id, a big-endian \texttt{uint32}; the rest is zero. The ego id is 0; NPC ids are the monotonic spawn counter of AWSIM (not reset when traffic restarts). \\
+\texttt{pose} & Center of the bounding box of the actor (Autoware object convention), not the \texttt{base\_link} of the ego at the rear axle. \\
+\texttt{twist}, \texttt{accel} & Body frame ($x$ forward, $y$ left, $z$ up). Angular part converted with the handedness flip. \\
+\texttt{shape} & Bounding box from the meshes of the actor. Ego: \SI{4.89 x 2.19 x 2.12}{\metre}; the length is exact, the width and height include the mirrors and the roof sensor rack. \\
+\texttt{classification} & \texttt{CAR}, \texttt{TRUCK} or \texttt{BUS}, from the prefab name. \\
+Rate & \SI{20}{\hertz} (configurable); the state is sampled at every \SI{100}{\hertz} physics step for the derivatives. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection{Message Type}
+The type \texttt{autoware\_perception\_msgs/TrackedObjects} was chosen because it is already fully supported by the ROS2ForUnity build of AWSIM: the C\# assembly and the Linux native shims for \texttt{tracked\_objects}, \texttt{tracked\_object}, \texttt{tracked\_object\_kinematics}, \texttt{shape}, \texttt{object\_classification} and \texttt{unique\_identifier\_msgs/uuid} are present in \texttt{Assets/Ros2ForUnity/Plugins/Linux/x86\_64/}. Each object carries a universally unique identifier (UUID), pose, twist, acceleration, shape and class, and RViz can display it. The message is published under \texttt{/awsim/ground\_truth/actors}, deliberately outside the \texttt{/perception/...} namespace of Autoware, so that ground truth is never consumed as perception.
+
+\subsubsection{Conventions Taken From the AWSIM Code}
+Table~\ref{tab:conventions} lists the conventions that the publisher follows and the AWSIM source file from which each was taken.
+
+\begin{table*}[!t]
+\caption{Conventions Taken From the Code of AWSIM}
+\label{tab:conventions}
+\centering
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}L{2.5cm}YL{3.6cm}@{}}
+\toprule
+Concern & Rule & Source \\
+\midrule
+Map position & \texttt{UnityToRos2Position(p) + MgrsPosition.Instance.Mgrs.Position} & \texttt{GnssSensor.cs} \\
+Angular vectors & \texttt{UnityToRos2AngularVelocity}; the sign flips with handedness & \texttt{Ros2Utility.cs} \\
+NPC identity & \texttt{TrafficSimNpcVehicle.Id} (\texttt{uint}, monotonic); despawn is \texttt{DestroyImmediate} & \texttt{NpcVehicleSpawner.cs} \\
+Timestamp & \texttt{AwsimRos2Node} simulation clock (the scene uses the Unity time source) & \texttt{AwsimRos2Node.cs} \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsubsection{Sampling Phase}
+Every actor is moved by the physics step: the ego by wheel forces, and the NPCs by \texttt{Rigidbody.MovePosition} and \texttt{Rigidbody.MoveRotation} in their fixed update. Physics integrates after all \texttt{FixedUpdate} callbacks, so reading \texttt{Rigidbody.position} and \texttt{Rigidbody.rotation} in \texttt{FixedUpdate} gives the state of every actor at one instant, the end of the previous physics step. The Rigidbody is read, not the Transform: the Rigidbody of the ego uses extrapolation, so its Transform is a rendering estimate.
+
+NPCs are moved kinematically, so their Rigidbody velocity is not meaningful. Velocity, acceleration and yaw rate are therefore computed by one finite-difference method for every actor, the ego included, which makes the ground truth methodologically uniform.
+
+\subsubsection{Implementation Issues}
+\begin{itemize}
+\item The publish rate initially came out at \SI{16.7}{\hertz}, not \SI{20}{\hertz}. Fixed steps are a float \SI{0.01}{\second} (\texttt{0.0099999998}); scheduling the next publication as \texttt{now + 0.05} landed just past five steps, so the publisher waited for a sixth (\SI{60}{\milli\second}). The fix schedules from the previous deadline with a half-step tolerance. The first validation passed only because its rate bound was too loose; the bound is now $\pm$\SI{5}{\percent}.
+\item \texttt{UUID.Uuid} is read-only (\texttt{error CS0200}). ROS2ForUnity preallocates fixed-size arrays (UUID bytes, 36-element covariances) in the generated constructor and owns them; the publisher writes into the existing buffer instead of assigning a new array.
+\item The ego yaw-rate output of AWSIM itself was found to be broken (Issue~09). Any V2X yaw-rate field, or temporal-consistency trust check, built on the stock value would have flagged the simulator itself as an attacker.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\subsection{Step 2: V2X Messages, OBU Emulator, Channel Emulator and Recorder}
+\label{sec:impl-step2}
+
+Step 2 is complete. It turns ground truth into over-the-air V2X traffic. Every actor is given an emulated OBU that broadcasts status and intent. A channel emulator decides, per receiver, whether each frame arrives and when. Everything is recorded for offline evaluation. Listing~\ref{lst:step2pipe} shows the data flow of this step, Table~\ref{tab:files2} the files added, Listing~\ref{lst:step2} the commands, and Table~\ref{tab:channel} the channel parameters.
+
+\begin{lstlisting}[caption={Data flow of step 2 (redrawn from the build guide).},label={lst:step2pipe}]
+/awsim/ground_truth/actors
+        |
+        v
+  obu_emulator
+        |
+        v
+  /v2x/tx  (V2xTransmission)
+        |
+        v
+  channel_emulator  <--  ground-truth positions
+        |
+        +--> /v2x/rx/ego/status   (V2xStatus)
+        +--> /v2x/rx/ego/intent   (V2xIntent)
+\end{lstlisting}
+
+\begin{table*}[!t]
+\caption{Files Added in Step 2}
+\label{tab:files2}
+\centering
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}L{6.2cm}Y@{}}
+\toprule
+File & Role \\
+\midrule
+\texttt{src/cav\_v2x\_msgs/msg/V2xStatus.msg} & Status: the core of an SAE J2735 BSM~\cite{sae_j2735} or ETSI CAM~\cite{etsi_cam} (position, heading, speed, longitudinal acceleration, yaw rate, size). Each field is annotated with its BSM equivalent. \\
+\texttt{src/cav\_v2x\_msgs/msg/V2xIntent.msg} & Intent: Definition~2 of~\cite{wang2023conflict}, speed and acceleration bounds over \texttt{[stamp, valid\_until]}. No standard message carries these. \\
+\texttt{src/cav\_v2x\_msgs/msg/V2xTransmission.msg} & Envelope on \texttt{/v2x/tx}: the payload plus the physical transmitter id and an optional target list. Never forwarded to receivers. \\
+\texttt{cav\_v2x/actors.py} & Station ids (\texttt{kind <{}< 24 | id}; names \texttt{ego}, \texttt{npc<N>}), UUID decoding, \texttt{TrackedObject} $\rightarrow$ \texttt{Actor}. \\
+\texttt{cav\_v2x/obu\_emulator.py} & Node: per-actor status and intent from ground truth, per-sender sequence numbers. \\
+\texttt{cav\_v2x/intent\_policy.py} & Placeholder honest intent: a nominal envelope ($+3$ / \SI{-2}{\metre\per\second\squared}, \SI{25}{\metre\per\second} cap, \SI{5}{\second} horizon) around the current speed. \\
+\texttt{cav\_v2x/channel\_model.py} & Pure link model: range cut-off, distance-dependent loss, delay with jitter, seeded random number generator. \\
+\texttt{cav\_v2x/channel\_emulator.py} & Node: one link evaluation per transmission per receiver, delivery queue on simulation time. \\
+\texttt{config/testbed.yaml}, \texttt{launch/testbed.launch.py} & Honest-baseline parameters; launch with optional \texttt{record:=true}. \\
+\texttt{build.sh}, \texttt{tools/check\_v2x.py} & Two-stage build; end-to-end validation against ground truth. \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsubsection{Design Decisions}
+\begin{itemize}
+\item Claimed and physical identity are separated. The \texttt{sender\_id} and every payload field are what the sender claims. The channel decides range and loss from \texttt{transmitter\_station\_id} and the simulator positions, so a sender that lies about its position or identity cannot deceive the radio model. This separation is what later makes position-spoofing and Sybil attacks expressible and their ground truth recordable.
+\item Transmissions can be targeted. The \texttt{targets} field lets one physical sender give different receivers different intents, which is one of the attacks considered in the thesis; an empty list means broadcast.
+\item Status is sent at \SI{10}{\hertz} (the BSM nominal rate) and intent at \SI{1}{\hertz}. Each station is given a seeded random phase so that the senders do not all transmit at the same instant. Due times advance from the previous deadline (the same fix as in step 1), so the \SI{10}{\hertz} schedule is exact even though it is only checked on \SI{20}{\hertz} ground-truth frames.
+\item Simulation time is used throughout. Both nodes use \texttt{/clock}; pausing AWSIM pauses the channel, and recorded bags are stamped in simulation time (\texttt{ros2 bag record -{}-use-sim-time}).
+\item The runs are reproducible. Every random draw (phases, loss, jitter) comes from seeded generators set in the YAML configuration.
+\item The recorded topics are \texttt{/clock}, \texttt{/awsim/ground\_truth/actors}, \texttt{/v2x/*} and \texttt{/vehicle/status/velocity\_status}, which is enough to re-evaluate any detector offline against ground truth.
+\end{itemize}
+
+The intent policy of this step is a placeholder. The nominal envelope (\SIrange{-2}{3}{\metre\per\second\squared}) is what an honest sender claims; the NPCs of AWSIM can still brake at up to \SI{20}{\metre\per\second\squared} (step 1), so honest senders were expected to violate their own intent occasionally. Step 3 measured how often, before any trust logic treats a violation as evidence of an attack, and recalibrated the envelope (Section~\ref{sec:res-step3}).
+
+\subsubsection{Implementation Issues}
+\begin{itemize}
+\item The Autoware runtime image cannot compile. The compiler \texttt{cc1}, the C runtime start files, \texttt{/usr/include} and every ROS header are deleted, although \texttt{dpkg} reports them as installed. This was resolved with a two-stage \texttt{build.sh}: messages are built in \texttt{ros:humble-ros-base} and the Python packages in the runtime image (Issue~10).
+\item The link delay was counted from the wrong instant. The first version scheduled delivery at the receive time plus the delay, using the clock of the channel emulator when the frame reached it over DDS. DDS and \texttt{/clock} lag silently added to the configured delay (an observed maximum of \SI{50}{\milli\second} against \SI{7}{\milli\second} configured). The delay now runs from the generation stamp of the payload, the instant at which the OBU transmitted.
+\item Stopping the launch lost the bag index: \texttt{docker stop} killed \texttt{ros2 launch} before rosbag2 wrote \texttt{metadata.yaml}. This was fixed with \texttt{-{}-init -{}-stop-signal SIGINT} in \texttt{dev.sh}; truncated bags are recovered with \texttt{ros2 bag reindex -s sqlite3} (Issue~11).
+\item The validator crashed with \texttt{'ROSClock' object is not callable}. Naming a callback \texttt{\_clock} on an \texttt{rclpy} \texttt{Node} shadows the internal clock attribute of the node. Callbacks are now named \texttt{\_on\_*}.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\subsection{Step 3: Conflict Charts, Numerical Verification and Honest Baseline}
+\label{sec:impl-step3}
+
+Step 3 is complete. It implements the conflict analysis of~\cite{wang2023conflict} exactly, verifies it numerically against direct simulation of the model of the paper, and then measures how honest AWSIM traffic behaves relative to it. Table~\ref{tab:files3} lists the files added.
+
+\begin{table*}[!t]
+\caption{Files Added in Step 3}
+\label{tab:files3}
+\centering
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}L{4.2cm}Y@{}}
+\toprule
+File & Role \\
+\midrule
+\texttt{cav\_v2x/conflict.py} & Boundaries $p_1$, $p_2$, $q_1$, $q_2$ of Appendix~B of~\cite{wang2023conflict}, the sets (14)--(19), unified chart colors, decision rule (23), the range of Theorem~1, intent-restricted charts (24)--(29). Built from two kinematic primitives (time to cover a distance, distance covered in a time, both with speed saturation) that reproduce (50)--(53) and (56)--(59). \\
+\texttt{test/test\_conflict.py} & 11 tests: agreement with a literal transcription of Appendix~B, boundary orderings, the numbers of the paper, Theorems~1--2, Corollary~1, decision rule, extensions. \\
+\texttt{tools/verify\_wang.py} & Numerical verification by direct simulation of model (1)--(2); reproduces Fig.~3 and Fig.~6 of~\cite{wang2023conflict}. \\
+\texttt{tools/intent\_compliance.py} & Offline comparison of the intents of honest senders with what they actually did; envelope calibration sweep. \\
+\texttt{cav\_v2x/lanemap.py} & Lanelet2~\cite{poggenhans2018lanelet2} map in the AWSIM frame: lane matching, path tracking, conflict zones between two paths. \\
+\texttt{tools/conflict\_baseline.py} & Charts of~\cite{wang2023conflict} on every pair of real AWSIM vehicles, with predictions checked against outcomes. \\
+\texttt{tools/traffic\_health.py} & Per-minute moving and stuck NPC counts of a bag; detects AWSIM traffic deadlock. \\
+\texttt{config/testbed.yaml} & Honest intent envelope recalibrated to $\pm$\SI{3.5}{\metre\per\second\squared} (\texttt{intent\_accel\_max}, \texttt{intent\_decel\_max}). \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsubsection{Extensions Beyond the Paper}
+Four extensions were needed for real traffic.
+\begin{itemize}
+\item The remote may stop ($v_{\mathrm{min},1} = 0$). The paper requires $v_{\mathrm{min},1} > 0$, which holds on a highway. With braking to standstill, the remote may never arrive: $t_{p2} = \infty$, so $p_2 = \infty$ (merging ahead is never certainly impossible), and $q_1$ becomes the braking distance of the ego (merging behind means being able to stop).
+\item The speed of the remote may lie outside its limits in real data. The saturation then applies, so a remote below $v_{\mathrm{min},1}$ cannot brake further.
+\item The zone length is defined per vehicle. At a real crossing each path crosses the zone over a different length, and vehicles differ in length, so
+\begin{equation}
+s_1 = L_1 + l_1, \qquad s_2 = L_2 + l_2, \label{eq:s}
+\end{equation}
+where $L_i$ is the length of the zone along the path of vehicle $i$ and $l_i$ its vehicle length. With $s_1 = s_2$, \eqref{eq:s} is exactly the formulation of the paper.
+\item A remote that is already through ($r_1 < -s_1$) lies outside the state space of the paper; such a state is classified as resolved, with the ego behind.
+\end{itemize}
+
+\subsubsection{Numerical Verification Method}
+The unit tests compare the implementation against the algebra of the paper. The stronger check simulates model (1)--(2) of~\cite{wang2023conflict} directly, with saturation, and evaluates the propositions $P$ and $Q$ on the trajectories; no closed form is involved. Half of the sampled states are placed \SIrange{0.1}{1}{\metre} on either side of a boundary, where a wrong formula would show. The parameters are those of Table~\ref{tab:wangparams}. The results are given in Section~\ref{sec:res-step3}.
+
+\subsubsection{Charts on Real Traffic}
+Every pair of vehicles whose lanelet paths overlap gives a conflict zone, which is found from the Autoware Lanelet2 map: 884 road lanelets, 510 of them with conflicting neighbors. Map points carry \texttt{local\_x} and \texttt{local\_y} tags in the ground-truth frame. Path tracking is consistent with the speeds of the vehicles to \SI{0.26}{\metre} (99th percentile). Each state before either vehicle enters the zone is classified with each vehicle in the ego role, and the red claims of the charts are checked against what happened: $P$ red implies that the vehicle in the ego role must not go first, and $Q$ red implies that the remote must not go first. Paths are taken in hindsight (the lanes actually driven). This separates kinematic uncertainty, which the charts model, from route uncertainty, which they do not. The commands are given in Listing~\ref{lst:step3}.
+
+\subsubsection{Implementation Issues}
+\begin{itemize}
+\item Table~I of~\cite{wang2023conflict} is an image: the text layer of the PDF omits it. It was read from a rendered page (Table~\ref{tab:wangparams}).
+\item The Python binding of the Autoware military grid reference system (MGRS) projector fails to initialize in the runtime image (\texttt{SystemError ... \_projection}). It is not needed: the map is loaded with any projector, and the coordinates of each point are then replaced by its \texttt{local\_x} and \texttt{local\_y} tags.
+\item The Python binding of Lanelet2 cannot return \texttt{right\_of\_way} parameters (\texttt{No to\_python converter for ConstWeakLanelet}). Conflict relations are taken from the \texttt{conflicting()} query of the routing graph instead; right of way can be read from the OpenStreetMap XML if needed.
+\item Projection clamps at lane ends, so a vehicle still matched to the lane it was leaving appeared frozen. Path tracking now moves to a matching successor within \SI{0.5}{\metre} of the end.
+\item Conflict zones obtained from the overlap of lane polygons were far too large. At intersections, lanelet areas overlap beyond where vehicles can touch, so NPCs waiting at a stop line counted as inside the zone of the crossing for minutes. Zones are now the swept-path intersection: the points of one centerline within \SI{2}{\metre} (two half-widths plus a margin) of the other centerline.
+\item Paths that end inside a zone produced phantom conflicts. Between 16 and 22 such conflicts had the two entries \SIrange{40}{470}{\second} apart: a vehicle whose tracked path ended inside the zone (despawn, or a path break at a lane change) never cleared it, so every later vehicle appeared to overlap it. Occupancy must now overlap while both vehicles are observed. The number of real conflicts is 0.
+\item A result of \SI{100}{\percent} green was examined rather than accepted. The unified color hides the structure: $P$ is \SI{58}{\percent} yellow, and the classifier produces red on hand-built close encounters. The green comes from the NPCs always keeping a stopping margin (Section~\ref{sec:res-step3}).
+\item The map was not visible in the container. The launcher \texttt{dev.sh} now mounts \texttt{\textasciitilde/autoware\_data/maps/Shinjuku-Map/map} read-only at \texttt{/map} (override: \texttt{CAV\_MAP\_DIR}).
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\subsection{Step 4A: Dense Traffic and an Informative Honest Intent}
+\label{sec:impl-step4a}
+
+Part A of step 4 is complete. It provides two prerequisites before attacks can be meaningful: enough interacting traffic, and an honest intent that actually conveys information. Step 3 showed that the envelope intent is barely narrower than the physical limits, so an intent attack against it would be invisible.
+
+\subsubsection{Dense-Traffic Scene}
+The scene \texttt{Assets/Awsim/Scenes/AutowareSimulationURPDense.unity} is a copy of the URP demo scene with \texttt{Max Vehicle Count} raised from 10 to 30. Nothing else differs, and the original is untouched. It was made as a file copy without the \texttt{.meta} file, so Unity gave it its own globally unique identifier. It contains both CavV2X publishers. Its traffic is compared with that of the demo scene in Section~\ref{sec:res-step4a}.
+
+\subsubsection{NPC Plans}
+The NPC speed logic of AWSIM is deterministic given one input, the distance to the nearest stop point (front vehicle, red or yellow light, yield point). The decision step picks a mode at fixed stopping-distance thresholds, and the control step moves the speed toward the target of that mode at the rate of that mode (Table~\ref{tab:modes}).
+
+\begin{table}[!t]
+\caption{NPC Speed Modes of AWSIM}
+\label{tab:modes}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}L{1.25cm}L{1.35cm}L{1.0cm}Y@{}}
+\toprule
+Mode & Target speed & Rate (\si{\metre\per\second\squared}) & Chosen when the stop point is within \\
+\midrule
+Normal & Lane speed limit & 3 & -- (default) \\
+Slow & $\min(\SI{5}{\metre\per\second}, \text{limit})$ & 2 & Stop distance $+$ \SI{6}{\metre}, or turning (more than \SI{45}{\degree} within \SI{40}{\metre}) \\
+Stop & 0 & 2 & $v^2/4 + \SI{4.5}{\metre}$ \\
+SuddenStop & 0 & 4 & $v^2/8 + \SI{3}{\metre}$ \\
+AbsoluteStop & 0 & 20 & $v^2/40 + \SI{1.5}{\metre}$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The component \texttt{Assets/CavV2X/Runtime/NpcPlanPublisher.cs} forward-simulates exactly this logic for each NPC over \SI{5}{\second}, along the \texttt{FollowingLanes} of the NPC. It publishes \texttt{autoware\_perception\_msgs/PredictedObjects} on \texttt{/awsim/ground\_truth/plans} at \SI{5}{\hertz}, with poses every \SI{0.2}{\second}:
+\begin{itemize}
+\item \texttt{predicted\_paths[0]} (confidence 1) is the plan, with the current stop points frozen;
+\item \texttt{predicted\_paths[1]} (confidence 0.5) is the released profile, with every stop point removed, that is, what the NPC does if the light turns green now. It is an upper bound on the speed of the NPC.
+\end{itemize}
+AWSIM internals are read by reflection (\texttt{TrafficSimulator.\_npcVehicleSimulator}, \texttt{\_vehicleConfig}, and the private stop-distance helpers of the decision step), so upstream code is untouched. If they are renamed, the component logs one error and disables itself. It is added through the menu AWSIM $\rightarrow$ CAV V2X $\rightarrow$ Add NPC Plan Publisher.
+
+\subsubsection{Plan-Based Honest Intent}
+The policy \texttt{PlanPolicy} claims the planned speed and acceleration range over the horizon, plus margins. With the released profile, the upper bounds come from the released path. The policies were replayed against ground truth with \texttt{tools/plan\_intents.py} (Section~\ref{sec:res-step4a}). The selected default is used by the OBU for every NPC with a fresh plan (approximately \SI{97}{\percent} of intents); the ego and just-spawned NPCs fall back to the envelope. The configuration keys are \texttt{intent\_source: plan}, \texttt{plan\_margin\_v}, \texttt{plan\_margin\_a} and \texttt{intent\_horizon\_s: 3.0} (Table~\ref{tab:obuparams}).
+
+\subsubsection{Implementation Issues}
+\begin{itemize}
+\item Inverting interval-mean speeds into point speeds ($v_{k+1} = 2\bar{v} - v_k$, with $\bar{v}$ the interval mean) alternates and amplifies the error. The decoder uses the interval means directly.
+\item Adding C\# while a Play-mode recording runs is risky: the next asset refresh recompiles and reloads the domain in the middle of Play. New scripts were written during a recording but compiled only after it ended.
+\item The lockfile check matched itself (\texttt{pgrep -f} in a shell), as recorded in Issue~04; it was corrected to \texttt{pgrep -x}.
+\item A \SI{10}{\minute} dense run with plans produces a bag of approximately 660~MB.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\subsection{Step 4B: Attack Injector and Ground-Truth Labels}
+\label{sec:impl-step4b}
+
+Part B of step 4 is in progress. An attack injector between the OBUs and the channel falsifies the transmissions of chosen attackers and labels every transmission with ground truth (Listing~\ref{lst:pipeline}). With \texttt{attack: none}, it is an inert pass-through, so honest and attacked runs use the same pipeline. The commands are given in Listing~\ref{lst:step4b}.
+
+\subsubsection{Design}
+\begin{itemize}
+\item One attack type is used per run and applied to a fraction of the NPCs, following the VeReMi convention~\cite{kamel2020veremi}. Attackers are chosen by a hash of (seed, station id), so the same seed picks the same NPCs whatever the order in which they spawn. Attackers can also be named explicitly (\texttt{attackers: ["npc12"]}).
+\item The physical transmitter is never altered. The channel still decides range and loss from where the attacker really is; only the claims change. Sybil ghosts are radiated by their attacker.
+\item A label means ``this claim is false'', not ``an attacker sent it''. Each output is compared with the genuine original. A falsification that equals the truth (\texttt{const\_speed} 0 from a stopped car, or a replay before any history exists) is labeled genuine. Labels join transmissions on (sender, kind, \texttt{msg\_count}, stamp, targets).
+\item Falsified transmissions keep the stamp and sequence numbers of the attacker, so they cannot be detected through stale timestamps or sequence gaps unless that is the attack.
+\item Status attacks leave the intents of the attacker genuine; the inconsistency between status and intent is itself a detection cue.
+\end{itemize}
+
+\subsubsection{Attack Catalogue}
+Table~\ref{tab:attacks} lists the attacks implemented in \texttt{cav\_v2x/attacks.py}. Status attacks 1--12 and 16 follow the VeReMi Extension~\cite{kamel2020veremi} and keep its numbering. The DoS variants of VeReMi (13--15, 17--19) are not implemented: the channel has no bandwidth or congestion model, so a flood would be free and meaningless. In total, 23 unit tests cover every attack, including the property that none alters the physical transmitter.
+
+\begin{table*}[!t]
+\caption{Attack Catalogue (\texttt{cav\_v2x/attacks.py})}
+\label{tab:attacks}
+\centering
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}L{4.6cm}L{1.4cm}Y@{}}
+\toprule
+Attack & Label id & What the attacker claims \\
+\midrule
+\texttt{const\_pos} / \texttt{const\_pos\_offset} & 1 / 2 & A fixed position (default: where the attack started) / true position $+ (25, 0)$~\si{\metre} \\
+\texttt{random\_pos} / \texttt{random\_pos\_offset} & 3 / 4 & Uniform within $\pm$\SI{300}{\metre} around the start / true position $+$ uniform $\pm$\SI{50}{\metre} \\
+\texttt{const\_speed} / \texttt{const\_speed\_offset} & 5 / 6 & A fixed speed (0) / true speed $+$ \SI{8}{\metre\per\second} \\
+\texttt{random\_speed} / \texttt{random\_speed\_offset} & 7 / 8 & Uniform \SIrange{0}{17}{\metre\per\second} / true speed $+$ uniform $\pm$\SI{5}{\metre\per\second} \\
+\texttt{eventual\_stop} & 9 & After \SI{5}{\second}: standing still where it was then \\
+\texttt{disruptive} & 10 & The latest kinematics of a random neighbor, under its own id \\
+\texttt{data\_replay} & 11 & The kinematics of its nearest neighbor from \SI{2}{\second} ago, under its own id \\
+\texttt{delayed\_messages} & 12 & Its own kinematics from \SI{2}{\second} ago, stamped as current \\
+\texttt{ghost\_sybil} & 16 & Genuine messages plus 3 forged stations (kind \texttt{ghost}) in a phantom platoon \SIlist{12;24;36}{\metre} ahead, with the same speed and intent \\
+\texttt{intent\_shift} & 101 & Intent bounds shifted by \SI{-4}{\metre\per\second} and \SI{-1.5}{\metre\per\second\squared}: ``I will be slower than I plan to be'' \\
+\texttt{intent\_equivocation} & 102 & Different intents to different receivers ($-$/$+$\SI{4}{\metre\per\second} by receiver parity), each targeted. Needs at least 2 receivers. \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsubsection{Impact Analysis Method}
+The tool \texttt{tools/attack\_impact.py} evaluates every state in which the remote is an attacker whose latest message was falsified. The chart is computed from the truth (true $r_1$, $v_1$ and genuine intent) and from what was broadcast. A \emph{lure} is the dangerous case: the broadcast makes merging ahead look guaranteed ($P$ green) when it is not. A \emph{block} is the costly case: merging ahead looks unsafe when it was guaranteed. The claimed $r_1$ uses the component of the falsification along the path of the remote. The results are given in Section~\ref{sec:res-step4b}.
+
+\subsubsection{Implementation Issues}
+\begin{itemize}
+\item rosbag2 loses \SIrange{0.04}{0.07}{\percent} of \texttt{/v2x/obu} in dense runs, a few messages at a time at a few instants. The injector did receive them (it forwarded them), and \texttt{/v2x/tx} and the labels are complete. Raising the history depth of the publisher from 100 to 1000 did not change the loss, so it occurs on the recorder side. The validator counts these messages as recorder loss (which must stay under \SI{0.1}{\percent}), separately from altered messages (Issue~14).
+\item ROS message fields reject integers (\texttt{The 'x' field must be of type 'float'}). This was a bug of a test helper, not of the injector.
+\item The Unity Editor had closed between sessions, leaving \texttt{Temp/UnityLockfile}. It was relaunched with the corrected \texttt{pgrep -x} check (Issue~04).
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\subsection{Step 5A: Connected Ego in Closed Loop Through the Autoware Control Interface}
+\label{sec:impl-step5}
+
+Part A of step 5 is complete. Until this step, nothing listened on \texttt{/v2x/rx/ego/*}, so the ego was not a connected vehicle. The node \texttt{ego\_app} is the ego of~\cite{wang2023conflict}, that is, the \emph{trusting baseline} that the thesis must outperform. It reads only received claims plus its own localization, runs the charts of~\cite{wang2023conflict} against every neighbor, and drives the Lexus through the stock Autoware control topics of AWSIM. This path was chosen over extending the custom C\# \texttt{EgoRouteDriver}. Listing~\ref{lst:ego} shows the data flow, Table~\ref{tab:files5} the files added, and Table~\ref{tab:egoparams} the parameters; the commands are in Listing~\ref{lst:step5}.
+
+\begin{lstlisting}[caption={Data flow of the connected ego, step 5A (redrawn from the build guide).},label={lst:ego}]
+/v2x/rx/ego/{status,intent} --------------+
+own entry of /awsim/ground_truth/actors --+
+                                          |
+                                       ego_app
+                                          |
+  +---------------------------------------+
+  +-> /control/command/control_cmd
+  |     (autoware_control_msgs/Control)
+  +-> /control/command/gear_cmd
+  |     (DRIVE, latched)
+  +-> /cav/ego/decision
+        (JSON per tick)
+\end{lstlisting}
+
+\begin{table*}[!t]
+\caption{Files Added in Step 5A (\texttt{src/cav\_v2x} Unless Stated)}
+\label{tab:files5}
+\centering
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}L{3.4cm}Y@{}}
+\toprule
+File & Content \\
+\midrule
+\texttt{controller.py} & Equations (35)--(39) of~\cite{wang2023conflict}: merge ahead applies $a_{\mathrm{max}}$; merge behind arrives at the zone edge at $t_{q1}$. Adds \texttt{HOLD} (stop at the edge) when (23) gives no decision; $t_{q1} = \infty$ leads to a stop. \\
+\texttt{neighbors.py} & Receiver-side claim table: newest status and intent per claimed sender, counters for gaps, not-newer and malformed messages, dead reckoning, intent validity window. \\
+\texttt{route.py} & \texttt{EgoRoute} (lanelet sequence plus arc length); every branch a remote may take within the horizon; encounters converted to $(r_1, s_1, r_2, s_2)$ per zone. \\
+\texttt{tracking.py} & Pure-pursuit steering~\cite{coulter1992purepursuit} plus proportional cruise-speed control along the lanelet center line. \\
+\texttt{ego\_app.py} & The node. Runs at \SI{20}{\hertz} on simulation time: fresh neighbors $\rightarrow$ lane match $\rightarrow$ \texttt{classify()} $\rightarrow$ \texttt{command()} per pair; the lowest acceleration wins. \\
+\texttt{tools/ego\_route.py} & Prints the lanelet ids that the ego drove in a bag, for \texttt{route\_lanelets}. \\
+\texttt{config/testbed.yaml} & New \texttt{ego\_app} section (Table~\ref{tab:egoparams}). \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsubsection{Design Decisions}
+\begin{itemize}
+\item The applied acceleration is
+\begin{equation}
+a_{\mathrm{applied}} = \min\left(a_{\mathrm{cruise}}, a_{\mathrm{chart}}\right), \label{eq:amin}
+\end{equation}
+where $a_{\mathrm{cruise}}$ is the command of the cruise controller and $a_{\mathrm{chart}}$ the command derived from the charts. During merge ahead, the ego applies $a_{\mathrm{max}}$ up to $v_{\mathrm{max}}$ and overrides the corner speed, since merge ahead in~\cite{wang2023conflict} assumes full throttle.
+\item Tracking uses a lookahead of \SI{4}{\metre} $+$ (\SI{0.4}{\second})$\,v$. The former \texttt{EgoRouteDriver} used \SI{6}{\metre} $+$ (\SI{0.6}{\second})$\,v$ and cut a corner of \SI{10}{\metre} radius by \SI{1.4}{\metre}; the new tracker cuts it by \SI{0.7}{\metre}. The corner speed is \SI{4.5}{\metre\per\second}, the cruise speed \SI{8}{\metre\per\second}, and the speed ramps to 0 over the last \SI{18}{\metre}.
+\item Fail safe: when the ego is off route for more than \texttt{arc\_hold\_s} $=$ \SI{1}{\second}, or on shutdown, it brakes at \texttt{fail\_brake} $=$ \SI{-3}{\metre\per\second\squared}. \texttt{rclpy} is initialized with \texttt{SignalHandlerOptions.NO} so that the final brake command is still sent on SIGINT. Through brief losses of the lane match, the route arc is dead-reckoned on the speed of the ego.
+\item Publishers are reliable and \texttt{TRANSIENT\_LOCAL}, because the \texttt{AccelVehicleRos2Input} of AWSIM subscribes that way; a volatile publisher never matches (Issue~15).
+\item In \texttt{AutowareSimulationURPDense.unity}, the \texttt{\_autonomousInputComponent} of the ego now points to \texttt{AccelVehicleRos2Input} instead of \texttt{EgoRouteDriver}. The URP demo scene still uses \texttt{EgoRouteDriver}.
+\end{itemize}
+
+\subsubsection{Implementation Issues}
+\begin{itemize}
+\item \texttt{tools/ego\_route.py} reported wrong lanelets: a segment [17, 435] driven by the former waypoint driver, which was cutting between the parallel lanes 17 and 18 in the right turn into lanelet 440. The new tracker follows lane 18.
+\item The ``Restore Autoware Input'' menu failed with ``No stored original input'', so the scene YAML was patched directly (\texttt{AccelVehicleRos2Input}, \texttt{fileID} 6056376858615372094).
+\item \texttt{obu\_emulator} terminates on the SIGINT of the launch with \texttt{RuntimeError: Unable to convert call argument to Python object}, caused by a \texttt{take()} racing the shutdown. It is harmless. It was fixed in \texttt{ego\_app}, but not yet in the other nodes.
+\item The code folder was moved into the AWSIM repository during a recording, and the bag lost its \texttt{metadata.yaml}. It was recovered with \texttt{ros2 bag reindex} (Issue~17).
+\end{itemize}
+
+% =====================================================================
+\section{Verification and Results}
+\label{sec:results}
+
+Unless stated otherwise, the results were obtained with AWSIM 2.0.1, Unity 6000.0.61f1 and ROS 2 Humble on the machine of Table~\ref{tab:env}, with the commands of Appendix~\ref{app:commands}.
+
+% ---------------------------------------------------------------------
+\subsection{Step 0}
+\label{sec:res-step0}
+
+With AWSIM in Play mode, the following was verified from the container.
+\begin{itemize}
+\item 26 topics were visible.
+\item \texttt{/clock} was received at approximately \SI{99}{\hertz} and \texttt{/vehicle/status/velocity\_status} at approximately \SI{30}{\hertz}, which shows live data across the boundary between Unity and the container.
+\item \texttt{/control/command/control\_cmd} is subscribed by AWSIM, so the ROS control entry point of the ego exists.
+\item No actor or ground-truth topic exists: AWSIM publishes only the sensors and status of the ego, so step 1 was required.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\subsection{Step 1}
+\label{sec:res-step1}
+
+The validation of step 1 (\texttt{tools/check\_actors.py}, \SI{40}{\second} run) passed 13 of 13 checks. Table~\ref{tab:val1} gives the results reported in the build guide and the kind of evidence each provides.
+
+\begin{table*}[!t]
+\caption{Validation of the Ground-Truth Publisher (13 of 13 Checks Passed, \SI{40}{\second} Run)}
+\label{tab:val1}
+\centering
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}L{4.0cm}L{5.6cm}Y@{}}
+\toprule
+Check & Result & Kind of evidence \\
+\midrule
+Publish rate & \SI{20.00}{\hertz} & Direct \\
+Ego speed against \texttt{velocity\_status} & Mean $|\Delta|$ \SI{0.001}{\metre\per\second}, 800 pairs & Independent: AWSIM uses the Rigidbody velocity, the publisher uses position differences \\
+Ego position against the global navigation satellite system (GNSS) sensor & Maximum \SI{0.93}{\metre} & Independent: the residual is the box center against the antenna \\
+Ego yaw rate against \texttt{heading\_rate} & Mean $|\Delta|$ \SI{0.0000}{\radian\per\second} & Consistency only: the same quaternion-delta method as the fix of Issue~09, whose independent geometric check passed separately \\
+Identity & 13 NPC ids, 0 duplicates per frame & Direct \\
+NPC speed & Maximum \SI{16.7}{\metre\per\second} & Plausibility \\
+NPC acceleration & p50 \num{0.07}, p95 \num{3.09}, p99 \num{4.51}, maximum \SI{20.06}{\metre\per\second\squared} & Plausibility against the NPC model of AWSIM \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+The NPC model of AWSIM allows \texttt{AbsoluteDeceleration} $=$ \SI{20}{\metre\per\second\squared} (emergency stop), and the run measured a peak of \SI{20.06}{\metre\per\second\squared}. Of the honest NPC samples, \SI{1.4}{\percent} exceed the bound of \SI{4}{\metre\per\second\squared} of Table~I of~\cite{wang2023conflict}. A plausibility check that uses the limits of the paper as physical limits would therefore flag honest emergency stops as attacks. This is a design constraint for the trust module: either the bounds are calibrated to the actual model of the simulator, or the bounds of the paper are treated as envelopes of nominal driving and emergencies are handled explicitly.
+
+% ---------------------------------------------------------------------
+\subsection{Step 2}
+\label{sec:res-step2}
+
+With the default range of \SI{300}{\metre}, the first run delivered nothing, which was correct: AWSIM spawns NPC traffic in a different part of Shinjuku, \SIrange{368}{655}{\metre} from the parked ego. The validator \texttt{check\_v2x.py} therefore reports the distance of the nearest sender and skips the delivery check when no sender is in range. The validation run used a range of \SI{550}{\metre} so that both branches (in and out of range) were exercised in the same run. It passed 10 of 10 checks in a \SI{40}{\second} run (Table~\ref{tab:val2}).
+
+\begin{table}[!t]
+\caption{Validation of the V2X Layer (10 of 10 Checks Passed, \SI{40}{\second} Run, \SI{550}{\metre} Range)}
+\label{tab:val2}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}L{3.3cm}Y@{}}
+\toprule
+Check & Result \\
+\midrule
+Status rate per station & \SI{10.00}{\hertz}, all 13 stations \\
+Sequence gaps & 0 missing \texttt{msg\_count} values \\
+Intent rate per station & \SI{1.00}{\hertz} \\
+Status equals ground truth at its stamp & Maximum deviation 0; \num{4393}/\num{4393} matched \\
+Intent bounds well formed & 0/439 malformed \\
+No self-delivery & 0 \\
+Delivery inside range (lossless) & 651/653 (the 2 were in flight at shutdown) \\
+Nothing delivered beyond range & 0/\num{3340} leaked \\
+Payload unmodified in transit & 0 differing \\
+Latency $\le$ delay $+$ clock step $+$ tick & p50 \num{20.0}, p99 \num{39.7}, maximum \SI{43.6}{\milli\second} (bound \SI{65.1}{\milli\second}) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The simulator limits the achievable latency. AWSIM publishes \texttt{/clock} at a steady \SI{100}{\hertz} of wall time, but stamps it with the frame time of Unity. Simulation time therefore advances in render-frame jumps: p50 \SI{17.9}{\milli\second}, p99 \SI{34}{\milli\second} and maximum \SI{53}{\milli\second} on this machine (approximately \num{55} frames per second with the Editor). No simulation-time timer can fire between two jumps, so the delivered latency $\tau$ is roughly
+\begin{equation}
+\tau \approx \max\left(\tau_{\mathrm{cfg}}, \Delta t_{\mathrm{frame}}\right), \label{eq:latency}
+\end{equation}
+where $\tau_{\mathrm{cfg}}$ is the configured delay and $\Delta t_{\mathrm{frame}}$ the frame step. By \eqref{eq:latency}, configured delays below one frame (approximately \SI{20}{\milli\second}) are not resolvable. For the thesis, either the effective V2X latency is treated as approximately \SI{20}{\milli\second}, which is close to the approximately \SI{30}{\milli\second} that AutowareV2X~\cite{asabe2023autowarev2x} measured in the field, or the frame rate is raised (smaller window, no Editor) before sub-frame delays are studied.
+
+% ---------------------------------------------------------------------
+\subsection{Step 3}
+\label{sec:res-step3}
+
+\subsubsection{Numerical Verification of the Conflict Analysis}
+The numerical verification passed 11 of 11 checks with the parameters of Table~\ref{tab:wangparams} (Table~\ref{tab:verify}). In the table, $P_{\mathrm{g}}$ and $P_{\mathrm{r}}$ denote the green and red sets of $P$, and $u_1$ the input of the remote.
+
+\begin{table*}[!t]
+\caption{Numerical Verification of the Conflict Analysis of~\cite{wang2023conflict} (11 of 11 Checks Passed, Parameters of Table~I of~\cite{wang2023conflict})}
+\label{tab:verify}
+\centering
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}YL{7.2cm}@{}}
+\toprule
+Check & Result \\
+\midrule
+$P_{\mathrm{g}} \Leftrightarrow P$ under $(a_{\mathrm{max},1}, a_{\mathrm{max},2})$; $\neg P_{\mathrm{r}} \Leftrightarrow P$ under $(a_{\mathrm{min},1}, a_{\mathrm{max},2})$; the same two for $Q$ & 0 disagreements, 4000 states \\
+``For all $u_1$'': random piecewise-constant input histories (994 states $\times$ 16) & 0 counterexamples in \num{28400} trials \\
+Range of Theorem~1, found by search against the closed form & \SI{123.74}{\metre} against \SI{123.74}{\metre} (paper: \SI{124}{\metre}) \\
+Overlap of $q_1$ and $q_2$ in Fig.~3(b) of~\cite{wang2023conflict}, for speeds satisfying \eqref{eq:overlap} & \SI{19.7}{\metre\per\second} (figure: approximately 20) \\
+Theorem~2: intent shrinks the yellow region (intent of Fig.~6 of~\cite{wang2023conflict}) & \SI{7.7}{\percent} $\rightarrow$ \SI{3.4}{\percent} of the $(v_2, r_2)$ chart; \SI{2.3}{\percent} $\rightarrow$ \SI{1.1}{\percent} of the $(r_1, r_2)$ chart \\
+Corollary~1: a deterministic intent leaves no yellow region & Holds (unit test) \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+The overlap check of Table~\ref{tab:verify} concerns ego speeds that satisfy
+\begin{equation}
+v_2 \le -t_{q2}\, a_{\mathrm{min},2}, \label{eq:overlap}
+\end{equation}
+where $t_{q2}$ is the time quantity of~\cite{wang2023conflict} associated with $q_2$.
+
+The check was shown to be able to fail. Shifting $p_1$ and $q_1$ by \SI{1}{\metre} in the wrong direction produced 135 to 220 disagreements per check, and a shift of \SI{0.3}{\metre} was still caught. Uniform sampling alone caught the \SI{1}{\metre} error only 4 to 5 times, which is why half of the samples straddle boundaries.
+
+Fig.~\ref{fig:wang} shows Fig.~3(c)(f) and Fig.~6(c)(f) of~\cite{wang2023conflict} recomputed from Table~I of that paper. They match the panels of the paper within reading accuracy: $q_1 \approx \SI{72}{\metre}$ at $v_2 = \SI{35}{\metre\per\second}$, the plateau of $q_1$ is at approximately \SI{39}{\metre}, and $p_2$ leaves the $(r_1, r_2)$ chart at $r_1 \approx \SI{100}{\metre}$.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{../figures/wang_charts.png}
+\caption{Unified conflict charts recomputed from Table~I of~\cite{wang2023conflict} (green: guaranteed decision; yellow: dependent on the remote; red: conflict unavoidable). Top: status only, Fig.~3(c) ($v_1 = \SI{28}{\metre\per\second}$, $r_1 = \SI{50}{\metre}$) and Fig.~3(f) ($v_1 = \SI{28}{\metre\per\second}$, $v_2 = \SI{25}{\metre\per\second}$). Bottom: with intent, Fig.~6(c) and Fig.~6(f) for the same states. The panels match those of the paper within reading accuracy.}
+\label{fig:wang}
+\end{figure}
+
+\subsubsection{Honest Senders and Their Intents}
+Three recorded runs (23 NPCs, \num{167053} ground-truth samples, \num{1654} complete intent windows) were used to compare each broadcast intent with what the NPC then actually did (Table~\ref{tab:compliance}).
+
+\begin{table}[!t]
+\caption{Violation of Claimed Acceleration Envelopes by Honest Senders (\SI{5}{\second} Windows, Three Recorded Runs)}
+\label{tab:compliance}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}YL{2.6cm}@{}}
+\toprule
+Claimed acceleration envelope (\si{\metre\per\second\squared}) & Honest windows violated \\
+\midrule
+$[-2, +3]$, the configured nominal values of AWSIM (step 2 default) & \SI{18.8}{\percent} (live: \SI{18.7}{\percent}) \\
+$[-3, +3.5]$ & \SI{1.25}{\percent} \\
+$[-3.5, +3.5]$, new default & \SI{0.30}{\percent} \\
+$[-4, +4]$, $[-5, +4]$ & \SI{0.30}{\percent} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{itemize}
+\item The NPCs exceed their configured nominal values routinely: the 0.1st percentile of the acceleration is \SI{-3.0}{\metre\per\second\squared} and the 99.9th percentile is $+$\SI{3.3}{\metre\per\second\squared}. The honest intent policy now claims $\pm$\SI{3.5}{\metre\per\second\squared} (\texttt{intent\_accel\_max} and \texttt{intent\_decel\_max} in \texttt{testbed.yaml}).
+\item The remaining \SI{0.30}{\percent} is entirely due to one NPC: a \SI{2}{\second} episode of single-frame position glitches in the kinematic NPC motion of AWSIM, in which the speed dips from \SI{13.7}{\metre\per\second} to \SI{10.4}{\metre\per\second} and back to \SI{13.7}{\metre\per\second} within \SI{0.1}{\second}, that is, $\pm$\SI{63}{\metre\per\second\squared}. These are five samples in 167k. They are real simulator behavior, not attacks, and a trust module must tolerate them.
+\item Table~I of~\cite{wang2023conflict} does not describe urban AWSIM traffic. The NPC speed never reaches $v_{\mathrm{min},1} = \SI{20}{\metre\per\second}$ of the paper (the maximum is \SI{16.7}{\metre\per\second}, and \SI{71}{\percent} of samples are stopped), and \SI{6.7}{\percent} of samples leave $a \in [-4, 2]$. The baseline therefore uses the measured urban limits $a \in [-3.5, 3.5]$~\si{\metre\per\second\squared} and $v \in [0, 17]$~\si{\metre\per\second}.
+\end{itemize}
+
+\subsubsection{Charts on Real Traffic}
+Five recorded runs, approximately \SI{25}{\minute} of traffic, were analyzed. The useful one is the \SI{10}{\minute} run started from fresh traffic, with 61 NPCs, all moving in every minute. Table~\ref{tab:baseline} gives the results.
+
+\begin{table*}[!t]
+\caption{Charts of~\cite{wang2023conflict} on Honest AWSIM Traffic (URP Demo Scene, Recorded Runs of Step 3, Measured Urban Limits)}
+\label{tab:baseline}
+\centering
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}YL{7.6cm}@{}}
+\toprule
+Quantity & Result \\
+\midrule
+Conflict zones between traversed paths & \num{1574} (crossings and merges) \\
+Observable outcomes (who cleared first) & 986; 0 actual conflicts (both bodies in the zone at once) \\
+Simultaneous approaches (both vehicles at most \SI{100}{\metre} from the zone before either entered) & 31 zones, \num{8576} classified states (each vehicle in the ego role) \\
+Chart claims contradicted by the outcome ($P$ red but the ego went first; $Q$ red but the remote went first) & 0 status only, 0 with intent \\
+Merge ahead, $P$ & Green \SI{33.3}{\percent}, yellow \SI{58.2}{\percent}, red \SI{8.5}{\percent} \\
+Merge behind, $Q$ & Green \SI{91.5}{\percent}, yellow \SI{0.0}{\percent}, red \SI{8.5}{\percent} \\
+Unified chart & Green \SI{99.8}{\percent}, yellow \SI{0.2}{\percent}, red \SI{0}{\percent} \\
+Decision rule (23) & Merge ahead \SI{33.3}{\percent}, merge behind \SI{66.4}{\percent}, none \SI{0.2}{\percent} \\
+Same with the broadcast intent of the senders & $P$ yellow \SI{58.2}{\percent} $\rightarrow$ \SI{57.5}{\percent}; decisions unchanged within \SI{0.2}{\percent} \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\begin{itemize}
+\item The charts are sound on honest traffic: under the measured urban limits, no red claim was contradicted by what the vehicles then did. A trust module built on these charts therefore starts with zero false alarms from honest kinematics, apart from the rare simulator glitches described above.
+\item The unified green dominates because the NPCs of AWSIM yield. With $v_{\mathrm{min},1} = 0$, merging behind only requires the ability to stop ($Q$ is green if and only if $r_2$ is above the braking distance), and the NPCs keep that margin. Merging ahead is genuinely uncertain (\SI{58}{\percent} yellow). The classifier itself produces red when vehicles are close: a hand-built state with both vehicles \SI{5}{\metre} from the zone at \SI{10}{\metre\per\second} is red for both $P$ and $Q$.
+\item The honest nominal-envelope intent carries almost no information. A bound of $\pm$\SI{3.5}{\metre\per\second\squared} over \SI{5}{\second} is essentially the physical limits again, so it barely changes the charts. The benefit of~\cite{wang2023conflict} (Theorem~2, \SI{7.7}{\percent} $\rightarrow$ \SI{3.4}{\percent} yellow with a tight intent) requires an intent that reflects a plan, such as a target speed or a planned stop. As a design consequence, the honest intent policy needed real plan information from the NPC state of AWSIM before intent-based attacks and trust could be meaningfully evaluated; this was addressed in step 4A.
+\end{itemize}
+
+AWSIM traffic deadlocks in long Play sessions (Issue~13). After a long session, 9 of the 10 NPC slots (\texttt{Max Vehicle Count = 10}) were held by vehicles gridlocked at one intersection near (81750, 50615), stopped for the whole \SI{10}{\minute} recording. Only 1 to 2 NPCs moved at a time and \SI{92.6}{\percent} of samples were at standstill, which left no interactions to study. A fresh Play produced 61 NPCs over \SI{10}{\minute}, all moving, without deadlock. Every experiment bag is therefore checked with \texttt{tools/traffic\_health.py}, and Play is restarted if any NPCs are stuck.
+
+% ---------------------------------------------------------------------
+\subsection{Step 4A}
+\label{sec:res-step4a}
+
+\subsubsection{Dense Traffic}
+Table~\ref{tab:dense} compares a \SI{10}{\minute} run of the URP demo scene with one of the dense scene, both from a fresh Play.
+
+\begin{table}[!t]
+\caption{URP Demo Scene Against Dense Scene (\SI{10}{\minute} Runs From a Fresh Play)}
+\label{tab:dense}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}YL{1.75cm}L{1.75cm}@{}}
+\toprule
+Quantity & URP demo (10) & Dense (30) \\
+\midrule
+NPCs seen / present per minute & 61 / 13--17 & 212 / 42--52 \\
+Stuck at the end & 0 & 0 \\
+Simulation-clock step p50 (frame rate) & approx. \SI{17}{\milli\second} & \SI{16.9}{\milli\second} (approx. 56 frames per second) \\
+Conflict zones / simultaneous approaches evaluated & \num{1532} / 27 & \num{12938} / 237 \\
+Classified states & \num{7500} & \num{56706} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+With eight times more interactions, the red claims of the charts were contradicted 111 times (\SI{0.2}{\percent} of states) under the step 3 braking limit of \SI{-3.5}{\metre\per\second\squared}. All of these cases involve a remote braking harder than that limit (Table~\ref{tab:braking}).
+
+\begin{table}[!t]
+\caption{Contradicted Chart Claims in the Dense Scene Against the Assumed Braking Limit}
+\label{tab:braking}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}YL{1.25cm}L{0.8cm}L{0.9cm}@{}}
+\toprule
+Braking limit assumed (\si{\metre\per\second\squared}) & Contradicted (status only) & $P$ red & $P$ yellow \\
+\midrule
+$-3.5$ (measured envelope) & 111 & \SI{10.5}{\percent} & \SI{54.8}{\percent} \\
+$-4.5$ (AWSIM SuddenStop $=$ 4) & 73 & \SI{8.6}{\percent} & \SI{56.7}{\percent} \\
+$-20.5$ (AWSIM AbsoluteStop $=$ 20) & 0 & \SI{2.2}{\percent} & \SI{63.0}{\percent} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{itemize}
+\item Every contradiction is an honest emergency stop. Assuming AbsoluteStop removes them all, but makes the charts far less decisive. This is the tension that the trust module has to resolve: rare, honest, physically extreme braking against the bounds that make the charts useful.
+\item Real near-collisions occur. In 6 zones both vehicles were inside at once, for example npc82 and npc98 entering at \SIlist{16.7;13.9}{\metre\per\second}. The charts flagged each of them just before entry: red for both $P$ and $Q$, or merge behind already impossible.
+\end{itemize}
+
+\subsubsection{Accuracy of the NPC Plans}
+Table~\ref{tab:plans} compares the planned with the realized speed. A median error of \SI{0.01}{\metre\per\second} even \SI{5}{\second} ahead confirms that the publisher reproduces the logic of AWSIM. The tail is the world changing, mostly in favor of the NPC (lights turning green), which is why the released profile exists.
+
+\begin{table}[!t]
+\caption{Planned Against Realized NPC Speed}
+\label{tab:plans}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}lYL{1.1cm}L{1.6cm}@{}}
+\toprule
+Ahead & $|$planned $-$ realized speed$|$ p50 / p90 (\si{\metre\per\second}) & Within \SI{0.5}{\metre\per\second} & Faster / slower than planned \\
+\midrule
+$+$\SI{1}{\second} & 0.01 / 1.50 & \SI{85.4}{\percent} & \SI{12.5}{\percent} / \SI{2.2}{\percent} \\
+$+$\SI{3}{\second} & 0.02 / 4.80 & \SI{76.3}{\percent} & \SI{18.5}{\percent} / \SI{5.1}{\percent} \\
+$+$\SI{5}{\second} & 0.02 / 7.13 & \SI{69.5}{\percent} & \SI{24.1}{\percent} / \SI{6.5}{\percent} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection{Informativeness Against Honesty of the Intent}
+The intent policies were replayed against ground truth, with one intent per NPC per second, on a \SI{10}{\minute} dense run (\texttt{tools/plan\_intents.py}). Table~\ref{tab:policies} gives the share of honest intents broken and the widths of the claimed speed and acceleration ranges.
+
+\begin{table}[!t]
+\caption{Intent Policies Replayed Against Ground Truth (\SI{10}{\minute} Dense Run, \SI{3}{\second} Horizon Unless Stated)}
+\label{tab:policies}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}YL{1.15cm}L{1.0cm}L{1.0cm}@{}}
+\toprule
+Policy & Honest intents broken & Speed width (\si{\metre\per\second}) & Accel. width (\si{\metre\per\second\squared}) \\
+\midrule
+Envelope $\pm$\SI{3.5}{\metre\per\second\squared} (step 3) & \SI{2.1}{\percent} & 16.0 & 7.0 \\
+Plan $\pm$\SI{0.5}{\metre\per\second}, $\pm$\SI{0.25}{\metre\per\second\squared} & \SI{26.9}{\percent} & 3.4 & 1.9 \\
+Plan $\pm 1$, $\pm 0.5$ & \SI{21.9}{\percent} & 4.2 & 2.4 \\
+Plan $+$ released $\pm 0.5$, $\pm 0.25$ & \SI{11.7}{\percent} & 6.7 & 3.3 \\
+Plan $+$ released $\pm 1$, $\pm 0.5$ (new default) & \SI{6.9}{\percent} & 7.5 & 3.8 \\
+Same, \SI{5}{\second} horizon & \SI{9.2}{\percent} & 9.5 & 4.1 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{itemize}
+\item The default intent is now about half as wide as the envelope.
+\item Even a well-informed honest sender breaks its intent approximately \SI{7}{\percent} of the time. The remainder matches the share of speeds slower than planned (\SI{5.1}{\percent} at $+$\SI{3}{\second}): new obstacles and emergency stops that no plan can foresee. For the thesis, intent violation therefore has to be graded evidence, not a verdict.
+\end{itemize}
+
+\subsubsection{Decisiveness of the Charts With the Plan-Based Intent}
+The step 3 baseline was re-run on a \SI{10}{\minute} dense recording in which the OBUs broadcast plan-plus-released intents: 312 zones, \num{90108} states, braking limit \SI{-3.5}{\metre\per\second\squared} (Table~\ref{tab:planintent}).
+
+\begin{table}[!t]
+\caption{Merge-Ahead Chart With and Without the Honest Plan Intent (\SI{10}{\minute} Dense Recording, 312 Zones, \num{90108} States)}
+\label{tab:planintent}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}YL{1.3cm}L{1.9cm}@{}}
+\toprule
+Merge ahead ($P$) & Status only & With honest plan intent \\
+\midrule
+Yellow (dependent on the remote) & \SI{56.4}{\percent} & \SI{33.6}{\percent} \\
+Green (guaranteed) & \SI{34.8}{\percent} & \SI{49.7}{\percent} \\
+Red (impossible) & \SI{8.8}{\percent} & \SI{16.8}{\percent} \\
+Decision (23) $=$ merge ahead & \SI{34.8}{\percent} & \SI{49.7}{\percent} \\
+Claims contradicted by the outcome & 0 & 6 states (2 events) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{itemize}
+\item Theorem~2 of~\cite{wang2023conflict} holds in real traffic: the uncertain region shrinks by \SI{40}{\percent}, and merging ahead becomes a guaranteed choice in \SI{50}{\percent} of states instead of \SI{35}{\percent}. With the envelope intent of step 3, the effect was approximately \SI{1}{\percent}.
+\item When an honest intent is broken, the charts are wrong. Both contradictions came from a remote slowing below its claim, so the chart called merging ahead impossible when it was not. That is the conservative direction. The dangerous direction (the chart shows green, and the remote then speeds up beyond its claim) cannot be tested here, because NPCs do not follow the decisions of the charts. It requires the ego to act on the charts, which came with the decision module of step 5.
+\item This is the honest baseline against which the attack injector is measured: intents that are informative enough to matter, broken honestly approximately \SI{7}{\percent} of the time.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\subsection{Step 4B}
+\label{sec:res-step4b}
+
+\subsubsection{Validation of the Injector}
+The injector was validated with \texttt{tools/check\_attacks.py} in the dense scene, with \SI{30}{\percent} attackers and \SI{150}{\second} per run (Table~\ref{tab:valattack}).
+
+\begin{table*}[!t]
+\caption{Validation of the Attack Injector (Dense Scene, \SI{30}{\percent} Attackers, \SI{150}{\second} per Run)}
+\label{tab:valattack}
+\centering
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}YL{3.3cm}L{3.3cm}L{2.6cm}@{}}
+\toprule
+Check (\texttt{tools/check\_attacks.py}) & \texttt{const\_pos\_offset} & \texttt{ghost\_sybil} & \texttt{intent\_shift} \\
+\midrule
+Every radiated transmission has exactly one label; no orphan labels & \num{50826}, passed & \num{88885}, passed & \num{50893}, passed \\
+GENUINE-labeled transmissions equal their OBU original & 0 altered & 0 altered & 0 altered \\
+Falsified transmissions differ from it & \num{13489}, passed & \num{38037}, passed & \num{1203}, passed \\
+Attacker share (configured \SI{30}{\percent}) & 24/72 (\SI{33}{\percent}) & 19/71 (\SI{27}{\percent}) & 20/65 (\SI{31}{\percent}) \\
+Attack-specific & Claimed $-$ true $= (25.0, 0.0)$ on all & Exactly 3 ghosts per attacker (57) & \texttt{speed\_max} lowered on all \\
+Falsified statuses reaching the ego & \num{3445} & \num{7949} & -- (intents only) \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsubsection{Impact on the Charts}
+Table~\ref{tab:impact} gives the impact of two attacks on the charts, computed with the method of Section~\ref{sec:impl-step4b}.
+
+\begin{table}[!t]
+\caption{Impact of Attacks on the Charts (\texttt{tools/attack\_impact.py}, \SI{30}{\percent} Attackers)}
+\label{tab:impact}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}YL{0.95cm}L{0.7cm}L{0.7cm}L{1.0cm}@{}}
+\toprule
+Attack & States affected & Lure & Block & Other color change \\
+\midrule
+\texttt{const\_pos\_offset} (\SI{25}{\metre} east) & \num{3059} & \SI{2.4}{\percent} & \SI{2.8}{\percent} & \SI{3.3}{\percent} \\
+\texttt{intent\_shift} (\SI{-4}{\metre\per\second}, \SI{-1.5}{\metre\per\second\squared}) & \num{2333} & \SI{11.0}{\percent} & \SI{0}{\percent} & \SI{12.6}{\percent} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{itemize}
+\item The intent attack does what it was designed to do: it produces only lures and never blocks. In a typical case, a remote is stopped \SI{24.5}{\metre} from the zone, and its genuine intent says that it may pull away (yellow). The shifted intent claims that it will stay slow, so a trusting ego sees merging ahead as guaranteed. This is the threat that the trust module must detect.
+\item A fixed position offset matters only through its component along the path of the remote, so an eastward lie of \SI{25}{\metre} moves $r_1$ by a few meters at most crossings, in either direction.
+\item Ghost (Sybil) stations have no true counterpart, so this comparison does not apply to them; their impact needs a receiver-side analysis, which is the next item of this step.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\subsection{Step 5A}
+\label{sec:res-step5}
+
+\subsubsection{Measured Ego Limits}
+The \texttt{AccelVehicle} of AWSIM does not clamp a commanded acceleration; \texttt{\_maxAccelerationInput} $=$ 1.5 applies only to the keyboard and G29 inputs. The Lexus achieved $+$\SI{5.2}{\metre\per\second\squared} and \SI{-4.2}{\metre\per\second\squared}. Commands are tracked closely: \SI{-2.5}{\metre\per\second\squared} produced \SI{-2.6}{\metre\per\second\squared}, and $+$\SI{1.5}{\metre\per\second\squared} produced $+$\SI{1.47}{\metre\per\second\squared}. The ego limits of Table~\ref{tab:egoparams} lie within these measured limits.
+
+\subsubsection{Closed-Loop Verification}
+Table~\ref{tab:val5} gives the verification of step 5A.
+
+\begin{table}[!t]
+\caption{Verification of the Connected Ego (Step 5A)}
+\label{tab:val5}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}L{2.3cm}Y@{}}
+\toprule
+Check & Result \\
+\midrule
+\texttt{pytest} (whole package) & 83 passed \\
+Unity compilation & 0 \texttt{error CS} \\
+Closed-loop run, bag \texttt{testbed\_20261209\_\allowbreak 112150} & Full \SI{615}{\metre} route in \SI{89}{\second}; median lateral error \SI{0.05}{\metre}; no deadlock \\
+Decisions in that run & \num{2358} free, 306 \texttt{merge\_behind}, 97 \texttt{merge\_ahead} \\
+Yield & One merge-behind yield of \SI{1.2}{\second} to npc28 at arc \SI{556}{\metre}, braking at \SI{-4}{\metre\per\second\squared} \\
+Shutdown brake & Launch stopped at simulation time $t = \SI{32.0}{\second}$; last \texttt{control\_cmd} $-3.0$; ego from \SI{7.9}{\metre\per\second} to 0 in about \SI{3}{\second} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =====================================================================
+\section{Limitations and Future Work}
+\label{sec:limits}
+
+\subsection{Known Limitations}
+
+The connected ego of step 5A has the following known limitations.
+\begin{itemize}
+\item Deadlock behind a stopped remote was observed once (fresh Play, former $a_{\mathrm{max}} = 1.5$). The NPC npc8 stood about \SI{29}{\metre} before the merge of lanelets 454/456 into 281. Its honest released-plan intent still allowed about \SI{4}{\metre\per\second\squared}, so $P$ stayed yellow, $t_{q1} = \infty$, and the ego held \SI{1}{\metre} before the zone indefinitely. Traffic lights and right of way are not modeled. This case has not yet been re-tested with $a_{\mathrm{max}} = 2.5$.
+\item AWSIM holds the last \texttt{control\_cmd} indefinitely. Only a clean exit of \texttt{ego\_app} brakes the ego; a hard crash leaves it driving (Issue~16). This is marked in the code as a shortcut.
+\item There is no car following: a remote on the own lane of the ego produces no conflict zone.
+\item Each pair is analyzed alone, and the lowest command wins by \eqref{eq:amin}; incompatible pairs are flagged, not resolved.
+\item The shutdown race of \texttt{obu\_emulator} (Section~\ref{sec:impl-step5}) has been fixed in \texttt{ego\_app} only.
+\end{itemize}
+
+The testbed as a whole has the following limitations.
+\begin{itemize}
+\item By \eqref{eq:latency}, configured V2X delays below one render frame (approximately \SI{20}{\milli\second}) are not resolvable.
+\item AWSIM traffic deadlocks in long Play sessions, so every bag must be checked with \texttt{tools/traffic\_health.py}.
+\item The parameters of Table~I of~\cite{wang2023conflict} do not describe urban AWSIM traffic; the measured urban limits are used instead, and honest NPCs still brake at up to \SI{20}{\metre\per\second\squared}.
+\item Honest senders break even plan-based intents approximately \SI{7}{\percent} of the time, so intent violation is graded evidence, not a verdict.
+\item The DoS attacks of VeReMi are not implemented, because the channel has no bandwidth or congestion model.
+\item The impact of Sybil ghosts on the charts has not yet been analyzed; it needs a receiver-side analysis.
+\item The dangerous direction of a broken intent (the chart shows green and the remote then speeds up beyond its claim) has not yet been tested; it requires the closed-loop experiments of step 5C.
+\item rosbag2 loses \SIrange{0.04}{0.07}{\percent} of \texttt{/v2x/obu} in dense runs on the recorder side.
+\item The trajectory of the US-23 experiment of~\cite{wang2023conflict} is not public, so its Table~II (\SIlist{13.58;10.45;10.31;7.07}{\second}) cannot be reproduced exactly; it has not been reproduced.
+\end{itemize}
+
+\subsection{Next Steps}
+
+Step 4B is in progress, and the remaining parts of step 5 are planned as follows.
+\begin{itemize}
+\item Step 5C, honest closed loop: a validator plus seeded runs reporting actual conflicts, minimum separation and time to collision (TTC)~\cite{hayward1972ttc}, the decision mix, maneuver times, and status-only against intent-based operation.
+\item Step 5D, attacked runs with the trusting ego: \texttt{intent\_shift}, \texttt{const\_pos\_offset} and \texttt{ghost\_sybil} at \SI{10}{\percent} and \SI{30}{\percent} attackers. This provides the ``no defence'' row of the results.
+\item Step 5E, multiple receivers: an inbox for every present station, needed for equivocation, local consensus and graph neural network (GNN) edges.
+\end{itemize}
+
+Step 6 adds the trust module, adaptive charts, and a comparison against a plausibility baseline such as F2MD~\cite{kamel2020f2md}. The thesis proposal describes the method in three parts: a trust score obtained from sensor cross-checks, temporal consistency and a lightweight Byzantine-fault-tolerant (BFT) local consensus; trust-weighted conflict charts; and a resilient action among merge ahead, merge behind and hold. The design constraints identified in this report apply to it: honest NPCs brake at up to \SI{20}{\metre\per\second\squared}, honest kinematic glitches occur, and honest intents are broken approximately \SI{7}{\percent} of the time.
+
+% =====================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+A V2X testbed for the study of cooperative maneuvering with Byzantine senders was built on AWSIM. Ground truth for every actor and plans for every NPC are published from Unity; emulated OBUs, a per-receiver channel and a labeling attack injector run in ROS 2; and a connected ego drives on the conflict charts of~\cite{wang2023conflict} through the Autoware control interface. The implementation of the charts agreed with direct simulation of the underlying model in every sampled state, and no red claim was contradicted on honest urban traffic under the measured limits. Dense traffic exposed honest emergency braking as the main tension for any trust model, and a plan-based honest intent made the charts markedly more decisive while being broken approximately \SI{7}{\percent} of the time. An intent-shift attack produced only lures, which is the threat the trust module must detect. The next steps are the honest and attacked closed-loop experiments, multiple receivers, and the trust module itself.
+
+% =====================================================================
+\appendices
+
+\section{Software Environment and Commands}
+\label{app:commands}
+
+Table~\ref{tab:env} gives the software and hardware environment. Listings~\ref{lst:dev}--\ref{lst:step5} give the commands of each step, run from \texttt{\textasciitilde/Code/awsim/cav-v2x} (equivalently \texttt{\textasciitilde/Code/cav-v2x}).
+
+\begin{table}[!t]
+\caption{Software and Hardware Environment}
+\label{tab:env}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}L{2.4cm}Y@{}}
+\toprule
+Item & Value \\
+\midrule
+Simulator & AWSIM 2.0.1~\cite{awsim}, Shinjuku map \\
+Game engine & Unity 6000.0.61f1~\cite{unity6}, URP \\
+Middleware & ROS 2 Humble~\cite{macenski2022ros2}, CycloneDDS~\cite{cyclonedds} \\
+Runtime container & Autoware image (Docker), via \texttt{dev.sh} \\
+Message build container & \texttt{ros:humble-ros-base}, via \texttt{build.sh} \\
+Operating system & Ubuntu 22.04, X11 \\
+Processor & Intel Core i5-14600KF \\
+Memory & 15~GiB plus 15~GiB swap \\
+Graphics & NVIDIA RTX 4060, 8~GB \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{lstlisting}[caption={Step 0: ROS 2 shell on the DDS domain of AWSIM.},label={lst:dev}]
+cd ~/Code/awsim/cav-v2x
+./dev.sh                         # interactive ROS 2 shell
+./dev.sh ros2 topic list         # one-off command
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Step 1: adding and validating the ground-truth publisher.},label={lst:step1}]
+# in the Editor, edit mode, URP scene open:
+AWSIM -> CAV V2X -> Add Actor State Publisher
+# (adds GameObject "CavV2X", saves scene)
+
+# then Play, and from the repo:
+./dev.sh ros2 topic hz /awsim/ground_truth/actors
+./dev.sh python3 tools/check_actors.py --seconds 40
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Step 2: build, unit tests, launch and validation of the V2X layer.},label={lst:step2}]
+cd ~/Code/cav-v2x
+# two-stage build
+./build.sh --clean
+# 24 unit tests
+./dev.sh "cd src/cav_v2x && python3 -m pytest -q test"
+
+# AWSIM in Play, then:
+# honest baseline
+./dev.sh ros2 launch cav_v2x testbed.launch.py
+# + rosbag in bags/
+./dev.sh ros2 launch cav_v2x testbed.launch.py record:=true
+./dev.sh ros2 launch cav_v2x testbed.launch.py \
+    config:=/ws/my_experiment.yaml
+
+# validate (another terminal)
+./dev.sh python3 tools/check_v2x.py --seconds 40
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Step 3: traffic health check and charts on recorded traffic.},label={lst:step3}]
+# is traffic flowing?
+./dev.sh python3 tools/traffic_health.py bags/<run>
+./dev.sh python3 tools/conflict_baseline.py \
+    bags/testbed_* --csv .home/baseline.csv
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Step 4B: attacked run, injector validation and impact analysis.},label={lst:step4b}]
+./dev.sh ros2 launch cav_v2x testbed.launch.py \
+    attack:=intent_shift attacker_fraction:=0.3 record:=true
+./dev.sh python3 tools/check_attacks.py \
+    bags/testbed_<stamp>_intent_shift --fraction 0.3
+./dev.sh python3 tools/attack_impact.py \
+    bags/testbed_<stamp>_intent_shift
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Step 5A: closed-loop run with the connected ego and extraction of the driven route.},label={lst:step5}]
+# ego_app:=false disables the ego
+./dev.sh ros2 launch cav_v2x testbed.launch.py record:=true
+# lanelet ids actually driven
+./dev.sh python3 tools/ego_route.py bags/testbed_<stamp>
+\end{lstlisting}
+
+Truncated bags are recovered with \texttt{ros2 bag reindex -s sqlite3}.
+
+\section{Parameters}
+\label{app:params}
+
+Table~\ref{tab:channel} gives the channel parameters of the honest baseline, Table~\ref{tab:obuparams} the publisher, OBU and intent parameters, and Table~\ref{tab:egoparams} the parameters of \texttt{ego\_app}.
+
+\begin{table}[!t]
+\caption{Channel Parameters (Honest Baseline)}
+\label{tab:channel}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}L{2.5cm}L{1.3cm}Y@{}}
+\toprule
+Parameter & Default & Meaning \\
+\midrule
+\texttt{receivers} & \texttt{[ego]} & Stations that get a \texttt{/v2x/rx/<name>/...} inbox \\
+\texttt{range\_m} & 300 & Hard cut-off, typical DSRC and C-V2X sidelink range (\SI{550}{\metre} in the step 2 validation run) \\
+\texttt{base\_loss} $\rightarrow$ \texttt{edge\_loss} & 0 $\rightarrow$ 0 & Loss probability at \SI{0}{\metre} and at the range edge, quadratic in between \\
+\texttt{delay\_mean} $\pm$ \texttt{delay\_jitter} & $5 \pm 2$~\si{\milli\second} & Uniform; counted from the generation stamp of the payload \\
+\texttt{tick\_s} & \SI{5}{\milli\second} & Release-check period of the delivery queue \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[!t]
+\caption{Publisher, OBU and Intent Parameters}
+\label{tab:obuparams}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}L{3.0cm}Y@{}}
+\toprule
+Parameter & Value \\
+\midrule
+\texttt{ActorStatePublisher} rate & \SI{20}{\hertz} (configurable); sampling at the \SI{100}{\hertz} physics step \\
+\texttt{NpcPlanPublisher} & \SI{5}{\hertz}; \SI{5}{\second} horizon; poses every \SI{0.2}{\second} \\
+Status / intent rate per station & \SI{10}{\hertz} / \SI{1}{\hertz}, seeded random phase \\
+Envelope intent (step 2 placeholder) & $+3$ / \SI{-2}{\metre\per\second\squared}, \SI{25}{\metre\per\second} cap, \SI{5}{\second} horizon \\
+\texttt{intent\_accel\_max}, \texttt{intent\_decel\_max} & $\pm$\SI{3.5}{\metre\per\second\squared} (step 3 recalibration) \\
+\texttt{intent\_source} & \texttt{plan} (step 4A) \\
+\texttt{plan\_margin\_v}, \texttt{plan\_margin\_a} & $\pm$\SI{1}{\metre\per\second}, $\pm$\SI{0.5}{\metre\per\second\squared} (default, plan plus released profile) \\
+\texttt{intent\_horizon\_s} & 3.0 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[!t]
+\caption{Parameters of \texttt{ego\_app}}
+\label{tab:egoparams}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}L{2.2cm}L{2.5cm}Y@{}}
+\toprule
+Parameter & Value & Note \\
+\midrule
+\texttt{route\_lanelets} & 255, 456, 281, 284, 383, 227, 230, 361, 109, 111, 345, 15, 18, 440 & \SI{615}{\metre}; the ego spawns stopped on 255 \\
+\texttt{ego\_a\_min} / \texttt{ego\_a\_max} / \texttt{ego\_v\_max} & $-4$ / 2.5 / 8 & Within the measured limits (Section~\ref{sec:res-step5}) \\
+\texttt{rate\_hz} & 20 & Also the steering rate \\
+\texttt{arc\_hold\_s} / \texttt{fail\_brake} & \SI{1}{\second} / \SI{-3}{\metre\per\second\squared} & Fail safe \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

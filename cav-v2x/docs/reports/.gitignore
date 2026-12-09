@@ -1,0 +1,11 @@
+# LaTeX build outputs (PDFs are published at milestones, not per edit)
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.toc
+*.pdf

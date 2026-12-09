@@ -1,5 +1,5 @@
 > [!NOTE]
-> **This fork (alireza-da/awsim-thesis, branch `thesis/cav-v2x`)** is the simulation environment for an MSc thesis on fault-tolerant V2X cooperative maneuvering.
+> **This fork (alireza-da/fault-tolerant-cav, branch `thesis/cav-v2x`)** is the simulation environment for an MSc thesis on fault-tolerant V2X cooperative maneuvering.
 > The thesis additions are [`cav-v2x/`](cav-v2x/) (ROS 2 V2X testbed) and [`Assets/CavV2X/`](Assets/CavV2X/) (Unity ground-truth publishers).
 > Documentation index: [`cav-v2x/docs/README.md`](cav-v2x/docs/README.md). Everything below is upstream AWSIM's README.
 

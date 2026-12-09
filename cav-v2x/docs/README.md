@@ -1,49 +1,63 @@
-# Thesis documentation index
+# Thesis Documentation Index
 
-MSc thesis, Shiraz University of Technology — Alireza Davoodi, supervisor Dr. Omid Boushehrian:
+MSc thesis, Shiraz University of Technology. Author: Alireza Davoodi; supervisor: Dr. Omid Boushehrian.
 *Proposing a model for enhancing fault tolerance in connected autonomous vehicle environments.*
-Baseline: Wang et al., "Conflict Analysis for Cooperative Maneuvering With Status and Intent
-Sharing via V2X Communication", IEEE T-IV 8(2), 2023. The thesis drops Wang's assumption that
-V2X messages are honest and adds a trust-weighted conflict analysis.
 
-Start here, then read the guide.
+The baseline is the conflict analysis of Wang *et al.* [1], which assumes that every
+vehicle-to-everything (V2X) message is honest. The thesis drops that assumption and proposes a
+trust-weighted conflict analysis for connected autonomous vehicles (CAVs).
 
-## Documents in this repo
+All documentation follows the IEEE-based standard in [STYLE.md](STYLE.md).
 
-| File | What it is | Updated when |
-|------|------------|--------------|
-| [cav-v2x-guide.html](cav-v2x-guide.html) | **Living build guide, the source of truth.** Architecture, progress table, one section per step with commands and verified results. | Every step or sub-step |
-| [awsim-bringup.html](awsim-bringup.html) | Platform bug log: installing AWSIM + Autoware on Linux, and every platform issue hit since (Issues 01–14) with symptom, cause, fix. | A new platform issue is found |
-| [HANDOFF-step5.md](HANDOFF-step5.md) | Handoff for step 5 onward: state on 2026-12-09, what step 5a added, what to do next, gotchas. | A new handoff is needed |
-| [figures/](figures/) | Figures produced by the tools (`wang_charts.png`: Wang's conflict charts, step 3). | A tool produces a figure |
+## 1. Formal Documents (IEEEtran LaTeX)
 
-## Repository layout
+| Source | Title (short) | Updated when |
+|---|---|---|
+| [reports/cav-v2x-testbed.tex](reports/cav-v2x-testbed.tex) | Technical report: the V2X testbed's design, implementation and verification. **Primary record of the work.** | After every step or sub-step |
+| [reports/awsim-platform-issues.tex](reports/awsim-platform-issues.tex) | Technical note: AWSIM and Autoware deployment, Issues 01–17 with root causes and resolutions | When a platform issue is found |
+| [reports/references.bib](reports/references.bib) | Shared bibliography (IEEEtran.bst) | When a source is cited |
+| [figures/](figures/) | Figures produced by the analysis tools | When a tool produces a figure |
 
-Everything is in one git repo: **github.com/alireza-da/awsim-thesis**, branch `thesis/cav-v2x`
-(public). It is AWSIM v2.0.1 (Unity 6000.0.61f1, URP, Shinjuku map) plus:
+Build in `docs/reports/`: `latexmk -pdf cav-v2x-testbed.tex` (requires a TeX Live installation that
+provides `IEEEtran`). Build outputs, including PDFs, are git-ignored.
 
-| Path | What |
-|------|------|
-| `cav-v2x/` | ROS 2 Humble colcon workspace, run in Docker via `./dev.sh` / `./build.sh`. Merged in with full history on 2026-12-09 (`git subtree`); it used to be its own repo at `~/Code/cav-v2x`, which is now a symlink here. |
-| `cav-v2x/src/cav_v2x_msgs` | V2X message definitions. |
-| `cav-v2x/src/cav_v2x` | OBU, channel, attack injector, ego app, Wang conflict analysis. |
-| `cav-v2x/tools/` | Offline validators and analysis scripts run on recorded bags. |
-| `cav-v2x/bags/` | Recorded runs (gitignored, several GB, local only). |
-| `Assets/CavV2X/` | Unity side: `ActorStatePublisher` (ground truth, `/awsim/ground_truth/actors`) and `NpcPlanPublisher` (`/awsim/ground_truth/plans`). |
+## 2. Operational Notes (Markdown)
 
-Upstream is `origin` = autowarefoundation/AWSIM; the thesis remote is `mine`.
+| File | Purpose |
+|---|---|
+| [STYLE.md](STYLE.md) | The documentation standard |
+| [HANDOFF-step5.md](HANDOFF-step5.md) | Handoff for work from step 5 onward (state on 2026-12-09, plan for steps 5A–5H) |
+| `cav-v2x-guide.html`, `awsim-bringup.html` | Former HTML versions of the two formal documents. Superseded by the LaTeX sources and kept only until the conversion has been reviewed. |
 
-## Documents outside this repo
+## 3. Repository Layout
 
-| Where | What |
-|-------|------|
-| `~/Code/awsim/HANDOFF.md` (gitignored, local only) | First bring-up handoff (Aug–Oct 2026): machine, Unity MCP bridge, the first failures and fixes. Its "no V2X code exists" is outdated. |
-| claude.ai artifacts (private to the author's account) | "Setup + all 8 failures" and "Route driver architecture" (listed in HANDOFF.md §9). |
-| `~/Downloads/Alireza Davoodi Proposal.docx` / `.pdf` | Thesis proposal (Persian). |
-| `~/Downloads/Conflict_Analysis_for_Cooperative_Maneuvering_.pdf` | Baseline paper. |
+All material is in one public git repository, `github.com/alireza-da/fault-tolerant-cav`, branch
+`thesis/cav-v2x`. It is AWSIM 2.0.1 [2] (Unity 6000.0.61f1, Universal Render Pipeline, Shinjuku map) extended with:
 
-## Keeping the docs current
+| Path | Content |
+|---|---|
+| `cav-v2x/` | ROS 2 Humble [3] colcon workspace, run in Docker via `./dev.sh` and `./build.sh`. Merged with full history on 2026-12-09 (`git subtree`). `~/Code/cav-v2x` is a symbolic link to this folder. |
+| `cav-v2x/src/cav_v2x_msgs` | V2X message definitions |
+| `cav-v2x/src/cav_v2x` | On-board unit (OBU) and channel emulators, attack injector, ego application, conflict analysis |
+| `cav-v2x/tools/` | Offline validators and analysis scripts for recorded bags |
+| `cav-v2x/bags/` | Recorded runs (git-ignored, several gigabytes, local only) |
+| `Assets/CavV2X/` | Unity publishers: `ActorStatePublisher` (`/awsim/ground_truth/actors`) and `NpcPlanPublisher` (`/awsim/ground_truth/plans`) |
 
-- After each step: update the guide's progress table and its step section (what changed, how it was verified, the numbers).
-- Platform problem: add an Issue to `awsim-bringup.html` (symptom, cause, fix/workaround).
-- Changes to repo layout, remotes or where things live: update this file.
+The remote `origin` is the upstream repository (autowarefoundation/AWSIM); the remote `mine` is the thesis repository.
+
+## 4. Material Outside the Repository
+
+| Location | Content |
+|---|---|
+| `~/Code/awsim/HANDOFF.md` (git-ignored) | First bring-up handoff (2026-08 to 2026-10): machine, Unity bridge, early failures. Its statement that no V2X code exists is outdated. |
+| claude.ai artifacts (private) | "Setup + all 8 failures" and "Route driver architecture" (listed in `HANDOFF.md`, Section 9) |
+| `~/Downloads/Alireza Davoodi Proposal.docx` / `.pdf` | Thesis proposal (Persian) |
+| `~/Downloads/Conflict_Analysis_for_Cooperative_Maneuvering_.pdf` | Baseline paper [1] |
+
+## References
+
+[1] H. M. Wang, S. S. Avedisov, T. G. Molnár, A. H. Sakr, O. Altintas, and G. Orosz, "Conflict analysis for cooperative maneuvering with status and intent sharing via V2X communication," *IEEE Trans. Intell. Veh.*, vol. 8, no. 2, pp. 1105–1118, Feb. 2023.
+
+[2] Autoware Foundation, "AWSIM: Open-source simulator for autonomous driving, version 2.0.1." [Online]. Available: https://github.com/autowarefoundation/AWSIM
+
+[3] S. Macenski, T. Foote, B. Gerkey, C. Lalancette, and W. Woodall, "Robot Operating System 2: Design, architecture, and uses in the wild," *Sci. Robot.*, vol. 7, no. 66, p. eabm6074, 2022.
