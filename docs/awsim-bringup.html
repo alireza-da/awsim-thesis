@@ -816,6 +816,37 @@ for p in m.pointLayer:
       </div>
     </div>
 
+    <div class="issue">
+      <div class="head"><span class="tag">14 · rosbag2</span><span class="title">The recorder silently drops a few messages of a high-rate topic</span></div>
+      <div class="rows">
+        <div class="row symptom"><div class="lbl">Symptom</div><div class="c">
+          <p>
+            In dense 150-second attack runs, 19–64 transmissions on <code>/v2x/tx</code> (0.04–0.07%) had no
+            recorded original on <code>/v2x/obu</code>, even though the attack injector demonstrably received
+            those originals, since it forwarded them. The gaps come in small clusters at a few instants.
+            <code>/v2x/tx</code> and the labels topic were complete.
+          </p>
+        </div></div>
+        <div class="row cause"><div class="lbl">Cause</div><div class="c">
+          <p>
+            On the recorder side; not fully diagnosed. The obvious suspect, the publisher's reliable
+            KEEP_LAST history of depth 100 overflowing during a burst of ~30 messages, was tested: depth 1000
+            did not reduce the loss (0.037% → 0.061–0.072%). That leaves the recorder's own subscription
+            queue or write stalls.
+          </p>
+        </div></div>
+        <div class="row fix"><div class="lbl">Workaround</div><div class="c">
+          <p>
+            Treat bags as near-complete, never assume completeness. Validators that join topics must
+            classify a missing partner as "recorder loss" with a bound, separately from real
+            mismatches. <code>tools/check_attacks.py</code> requires it below 0.1%. If a future experiment
+            needs every message, try <code>ros2 bag record --qos-profile-overrides-path</code> with a deeper
+            subscription history, or record the joined topics from one node.
+          </p>
+        </div></div>
+      </div>
+    </div>
+
   </section>
 
   <section>

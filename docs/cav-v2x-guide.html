@@ -589,7 +589,7 @@ AWSIM → CAV V2X → Add Actor State Publisher      # adds GameObject "CavV2X",
     </div>
 
     <div class="step">
-      <div class="head"><span class="num">04</span><span class="title">Attacks — part A: dense traffic and an informative honest intent</span><span class="pill wip">In progress</span></div>
+      <div class="head"><span class="num">04</span><span class="title">Attacks — part A: dense traffic and an informative honest intent</span><span class="pill done">Done</span></div>
       <div class="body">
         <p>
           Two prerequisites before attacks can be meaningful. First, enough interacting traffic. Second,
@@ -742,6 +742,104 @@ AWSIM → CAV V2X → Add Actor State Publisher      # adds GameObject "CavV2X",
           <li><strong>Adding C# while a Play-mode recording runs is risky:</strong> the next asset refresh recompiles and reloads the domain mid-Play. New scripts were written during a recording but compiled only after it ended.</li>
           <li><strong>Lockfile check matched itself</strong> (<code>pgrep -f</code> in a shell) — bring-up Issue 04, corrected to <code>pgrep -x</code>.</li>
           <li><strong>Bag size:</strong> a 10-minute dense run with plans is ≈660 MB.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="head"><span class="num">04</span><span class="title">Attacks — part B: injector, labels, impact on the charts</span><span class="pill wip">In progress</span></div>
+      <div class="body">
+        <p>
+          An attack injector between the OBUs and the channel falsifies the transmissions of chosen
+          attackers and labels every transmission with ground truth. With <code>attack: none</code> it
+          is an inert pass-through, so honest and attacked runs use the same pipeline.
+        </p>
+        <pre><code>/awsim/ground_truth/actors ─► obu_emulator ─► /v2x/obu ─► attack_injector ─► /v2x/tx ─► channel_emulator ─► /v2x/rx/…
+                                                                     └──► /v2x/ground_truth/labels  (never delivered)
+
+./dev.sh ros2 launch cav_v2x testbed.launch.py attack:=intent_shift attacker_fraction:=0.3 record:=true
+./dev.sh python3 tools/check_attacks.py bags/testbed_&lt;stamp&gt;_intent_shift --fraction 0.3
+./dev.sh python3 tools/attack_impact.py bags/testbed_&lt;stamp&gt;_intent_shift</code></pre>
+
+        <h3>Design</h3>
+        <ul>
+          <li><strong>One attack type per run</strong>, applied to a fraction of NPCs (VeReMi convention). Attackers are chosen by a hash of (seed, station id), so the same seed picks the same NPCs whatever order they spawn in. Explicit attackers can be named (<code>attackers: ["npc12"]</code>).</li>
+          <li><strong>The physical transmitter is never altered.</strong> The channel still decides range and loss from where the attacker really is; only the claims change. Sybil ghosts are radiated by their attacker.</li>
+          <li><strong>A label means "this claim is false", not "an attacker sent it".</strong> Each output is compared with the genuine original. A falsification that equals the truth (<code>const_speed 0</code> from a stopped car, a replay before any history exists) is labelled genuine. Labels join transmissions on (sender, kind, msg_count, stamp, targets).</li>
+          <li><strong>Falsified transmissions keep the attacker's own stamp and sequence numbers</strong>, so they can't be spotted by stale timestamps or sequence gaps unless that is the attack.</li>
+          <li>Status attacks leave the attacker's intents genuine; status/intent inconsistency is itself a detection cue.</li>
+        </ul>
+
+        <h3>Catalogue (<code>cav_v2x/attacks.py</code>)</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Attack</th><th>Label id</th><th>What the attacker claims</th></tr></thead>
+            <tbody>
+              <tr><td>const_pos / const_pos_offset</td><td>1 / 2</td><td>A fixed position (default: where the attack started) / true position + (25, 0) m</td></tr>
+              <tr><td>random_pos / random_pos_offset</td><td>3 / 4</td><td>Uniform in ±300 m around the start / true position + uniform ±50 m</td></tr>
+              <tr><td>const_speed / const_speed_offset</td><td>5 / 6</td><td>A fixed speed (0) / true speed + 8 m/s</td></tr>
+              <tr><td>random_speed / random_speed_offset</td><td>7 / 8</td><td>Uniform 0–17 m/s / true + uniform ±5 m/s</td></tr>
+              <tr><td>eventual_stop</td><td>9</td><td>After 5 s: standing still where it was then</td></tr>
+              <tr><td>disruptive</td><td>10</td><td>A random neighbour's latest kinematics, under its own id</td></tr>
+              <tr><td>data_replay</td><td>11</td><td>Its nearest neighbour's kinematics from 2 s ago, under its own id</td></tr>
+              <tr><td>delayed_messages</td><td>12</td><td>Its own kinematics from 2 s ago, stamped as current</td></tr>
+              <tr><td>ghost_sybil</td><td>16</td><td>Genuine messages plus 3 forged stations (kind "ghost") in a phantom platoon 12, 24, 36 m ahead, same speed and intent</td></tr>
+              <tr><td>intent_shift</td><td>101</td><td>Intent bounds shifted by −4 m/s and −1.5 m/s²: "I will be slower than I plan to be"</td></tr>
+              <tr><td>intent_equivocation</td><td>102</td><td>Different intents to different receivers (−/+ 4 m/s by receiver parity), each targeted. Needs ≥ 2 receivers.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          Status attacks 1–12 and 16 follow VeReMi Extension (Kamel et al., ICC 2020) and keep its
+          numbering. VeReMi's DoS variants (13–15, 17–19) are not implemented: the channel has no
+          bandwidth or congestion model, so a flood would be free and meaningless. 23 unit tests cover
+          every attack, including that none alters the physical transmitter.
+        </p>
+
+        <h3>Validation — dense scene, 30% attackers, 150 s per run</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Check (<code>tools/check_attacks.py</code>)</th><th>const_pos_offset</th><th>ghost_sybil</th><th>intent_shift</th></tr></thead>
+            <tbody>
+              <tr><td>Every radiated transmission has exactly one label; no orphan labels</td><td>50,826 ✓</td><td>88,885 ✓</td><td>50,893 ✓</td></tr>
+              <tr><td>GENUINE-labelled ones equal their OBU original</td><td>0 altered</td><td>0 altered</td><td>0 altered</td></tr>
+              <tr><td>Falsified ones differ from it</td><td>13,489 ✓</td><td>38,037 ✓</td><td>1,203 ✓</td></tr>
+              <tr><td>Attacker share (configured 30%)</td><td>24 / 72 (33%)</td><td>19 / 71 (27%)</td><td>20 / 65 (31%)</td></tr>
+              <tr><td>Attack-specific</td><td>claimed − true = (25.0, 0.0) on all</td><td>exactly 3 ghosts per attacker (57)</td><td>speed_max lowered on all</td></tr>
+              <tr><td>Falsified statuses reaching the ego</td><td>3,445</td><td>7,949</td><td>— (intents only)</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Impact on Wang's charts (<code>tools/attack_impact.py</code>)</h3>
+        <p>
+          For every state where the remote is an attacker whose latest message was falsified, the chart
+          is computed from the truth (true r₁, v₁, genuine intent) and from what was broadcast. A
+          <strong>lure</strong> is the dangerous case: the broadcast makes merge-ahead look guaranteed
+          (P green) when it is not. A <strong>block</strong> is the costly one: merge-ahead looks unsafe
+          when it was guaranteed. The claimed r₁ uses the falsification's component along the remote's
+          path.
+        </p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Attack (30% attackers)</th><th>States affected</th><th>Lure</th><th>Block</th><th>Other colour change</th></tr></thead>
+            <tbody>
+              <tr><td>const_pos_offset (25 m east)</td><td>3,059</td><td>2.4%</td><td>2.8%</td><td>3.3%</td></tr>
+              <tr><td>intent_shift (−4 m/s, −1.5 m/s²)</td><td>2,333</td><td><strong>11.0%</strong></td><td>0%</td><td>12.6%</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul>
+          <li><strong>The intent attack does what it was designed to do:</strong> only lures, never blocks. Typical case: a remote stopped 24.5 m from the zone whose genuine intent says it may pull away (yellow). The shifted intent claims it will stay slow, so a trusting ego sees merge-ahead as guaranteed. This is the threat the trust module must catch.</li>
+          <li>A fixed position offset matters only through its component along the remote's path, so an eastward 25 m lie moves r₁ by a few metres at most crossings, in either direction.</li>
+          <li>Ghost (Sybil) stations have no true counterpart, so this comparison doesn't apply; their impact needs a receiver-side analysis (next).</li>
+        </ul>
+
+        <h3>Problems hit</h3>
+        <ul>
+          <li><strong>rosbag2 loses 0.04–0.07% of <code>/v2x/obu</code></strong> in dense runs: a few messages at a time, at a few instants. The injector did receive them (it forwarded them), and <code>/v2x/tx</code> and the labels are complete. Raising the publisher's history depth from 100 to 1000 did not change it, so the loss is on the recorder side. The validator counts these as "recorder loss" (must stay under 0.1%), separate from "altered". Bring-up Issue 14.</li>
+          <li><strong>ROS message fields reject ints</strong> (<code>The 'x' field must be of type 'float'</code>). A test-helper bug, not an injector bug.</li>
+          <li><strong>The Unity Editor had closed between sessions,</strong> leaving <code>Temp/UnityLockfile</code>. It was relaunched with the corrected <code>pgrep -x</code> check (Issue 04).</li>
         </ul>
       </div>
     </div>
