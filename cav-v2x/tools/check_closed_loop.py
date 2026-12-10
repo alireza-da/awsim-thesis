@@ -15,6 +15,9 @@ Ground truth judges what the ego DID (evaluation only; ego_app never sees it):
   red runs      ego front crossing a stop line on its route while V2I showed it red
                 (amber crossings counted apart; legal when it could not stop)
   decisions     /cav/ego/decision action mix, incompatible / off-route ticks
+  attacks       from /v2x/ground_truth/labels (5D): attackers that sent falsified messages,
+                ticks whose binding pair (the one that set the command) came from a falsified
+                sender (attacker or ghost), interactions / conflicts / min PET with attackers
 
     ./dev.sh python3 tools/check_closed_loop.py bags/testbed_* [--config src/cav_v2x/config/testbed.yaml]
 
@@ -34,6 +37,7 @@ import yaml
 from rclpy.serialization import deserialize_message
 from autoware_perception_msgs.msg import TrafficLightGroupArray
 from std_msgs.msg import String
+from cav_v2x_msgs.msg import AttackLabel
 
 from conflict_baseline import outcome, read_bag, side
 from cav_v2x.actors import KIND_EGO, station_id, station_name
@@ -57,6 +61,27 @@ def read_decisions(uri):
         _, data, _ = r.read_next()
         out.append(json.loads(deserialize_message(data, String).data))
     return out
+
+
+def read_fakes(uri):
+    """(transmitters that sent falsified messages, sender ids those messages claimed)."""
+    r = rosbag2_py.SequentialReader()
+    r.open(rosbag2_py.StorageOptions(uri=uri, storage_id="sqlite3"), rosbag2_py.ConverterOptions("cdr", "cdr"))
+    r.set_filter(rosbag2_py.StorageFilter(topics=["/v2x/ground_truth/labels"]))
+    tx, senders = set(), set()
+    while r.has_next():
+        _, data, _ = r.read_next()
+        m = deserialize_message(data, AttackLabel)
+        if m.attack_type != AttackLabel.GENUINE:
+            tx.add(m.transmitter_station_id)
+            senders.add(m.sender_id)
+    return tx, senders
+
+
+def binding(d):
+    """The pair that set this tick's command (lowest accel with the tick's action), or None."""
+    ps = [q for q in d.get("pairs") or [] if q["action"] == d["action"] and q["accel"] is not None]
+    return min(ps, key=lambda q: q["accel"]) if ps else None
 
 
 def read_signals(uri):
@@ -176,7 +201,8 @@ def main():
     all_pet, all_delay = [], []
     print(f"route {line.length:.0f} m, {len(lanes)} lanelets\n")
     print(f"{'bag':42} {'done':>4} {'time':>6} {'stand':>6} {'inter':>5} {'close':>5} {'confl':>5} {'minPET':>6} "
-          f"{'minTTC':>6} {'minD':>5} {'delay~':>6} {'ahead':>5} {'behind':>6} {'hold':>4} {'sigstp':>6} {'red':>3} {'amber':>5} {'incomp':>6} {'offrt':>5}")
+          f"{'minTTC':>6} {'minD':>5} {'delay~':>6} {'ahead':>5} {'behind':>6} {'hold':>4} {'sigstp':>6} {'red':>3} {'amber':>5} {'incomp':>6} {'offrt':>5}"
+          f" {'atk':>3} {'fakeT':>5} {'atkI':>4} {'atkPET':>6}")
     for uri in args.bags:
         tracks, lengths, _ = read_bag(uri)
         dec = read_decisions(uri)
@@ -189,6 +215,12 @@ def main():
         reds = sum(a == STOP for _, a in cross)
         ambers = sum(a == CAUTION for _, a in cross)
         conf = [x for x in it if x["first"] == "conflict"]
+        atk_tx, fake_ids = read_fakes(uri)
+        fake_names = {station_name(s) for s in fake_ids}
+        fake_ticks = sum((b := binding(d)) is not None and b["sender"] in fake_names for d in dec)
+        atk_names = {station_name(s) for s in atk_tx}
+        atk_it = [x for x in it if x["remote"] in atk_names]
+        atk_pet = min((x["pet"] for x in atk_it), default=None)
         pets = [x["pet"] for x in it if x["first"] != "conflict"]
         delays = [x["delay"] for x in it if x["delay"] is not None]
         all_pet += pets
@@ -199,9 +231,10 @@ def main():
               f"{fmt(min((x['ttc'] for x in it), default=None)):>6} {fmt(min((x['dmin'] for x in it), default=None), 1):>5} "
               f"{fmt(statistics.median(delays) if delays else None, 1):>6} {acts['merge_ahead']:>5} {acts['merge_behind']:>6} "
               f"{acts['hold']:>4} {acts['signal_stop']:>6} {reds if sig else '-':>3} {ambers if sig else '-':>5} "
-              f"{inc:>6} {acts['off_route']:>5}")
+              f"{inc:>6} {acts['off_route']:>5} {len(atk_tx):>3} {fake_ticks:>5} {len(atk_it):>4} {fmt(atk_pet):>6}")
         for x in conf:
-            print(f"    CONFLICT with {x['remote']} lanes {x['lanes']} at t={x['t']:.1f}, overlap {-x['pet']:.2f} s")
+            who = " (attacker)" if x["remote"] in atk_names else ""
+            print(f"    CONFLICT with {x['remote']}{who} lanes {x['lanes']} at t={x['t']:.1f}, overlap {-x['pet']:.2f} s")
         total.update(acts)
         total["interactions"] += len(it)
         total["conflicts"] += len(conf)
@@ -209,6 +242,9 @@ def main():
         total["red runs"] += reds
         total["amber crossings"] += ambers
         total["bags with signals"] += sig is not None
+        total["fake ticks"] += fake_ticks
+        total["attacker interactions"] += len(atk_it)
+        total["attacker conflicts"] += sum(x["remote"] in atk_names for x in conf)
         checks.append(not conf)
         checks.append(rs["done"] and rs["standstill"] < DEADLOCK_S)
         if sig:
@@ -221,6 +257,8 @@ def main():
               f"{sum(p < CLOSE_PET_S for p in all_pet)}")
     if all_delay:
         print(f"ego delay per contested zone s: median {statistics.median(all_delay):.1f}  max {max(all_delay):.1f}")
+    print(f"attacks: {total['fake ticks']} ticks set by a falsified sender; {total['attacker interactions']} "
+          f"interactions with attackers, {total['attacker conflicts']} of them conflicts")
     print(f"red runs {total['red runs']}, amber crossings {total['amber crossings']} "
           f"({total['bags with signals']}/{len(args.bags)} bags have /v2x/traffic_signals)")
     ticks = sum(total[k] for k in ("free", "merge_ahead", "merge_behind", "hold", "signal_stop", "off_route"))
