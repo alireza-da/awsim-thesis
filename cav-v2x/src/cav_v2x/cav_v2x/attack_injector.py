@@ -53,8 +53,9 @@ class AttackInjector(Node):
         ])
         cfg = {x.name: x.value for x in p}
         defaults = AttackParams()
-        ap = self.declare_parameters("attack_params", [
-            (f.name, list(getattr(defaults, f.name)) if isinstance(getattr(defaults, f.name), tuple)
+        # Full names: Humble's declare_parameters(namespace, ...) ignores YAML overrides.
+        ap = self.declare_parameters("", [
+            (f"attack_params.{f.name}", list(getattr(defaults, f.name)) if isinstance(getattr(defaults, f.name), tuple)
              else getattr(defaults, f.name)) for f in fields(AttackParams)])
         values = {x.name.split(".", 1)[1]: x.value for x in ap}
         for f in fields(AttackParams):

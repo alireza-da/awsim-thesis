@@ -17,7 +17,8 @@ Ground truth judges what the ego DID (evaluation only; ego_app never sees it):
   decisions     /cav/ego/decision action mix, incompatible / off-route ticks
   attacks       from /v2x/ground_truth/labels (5D): attackers that sent falsified messages,
                 ticks whose binding pair (the one that set the command) came from a falsified
-                sender (attacker or ghost), interactions / conflicts / min PET with attackers
+                sender (attacker or ghost), merge-ahead ticks with a pair from a falsified sender
+                (aheadF, possible lures), interactions / conflicts / min PET with attackers
 
     ./dev.sh python3 tools/check_closed_loop.py bags/testbed_* [--config src/cav_v2x/config/testbed.yaml]
 
@@ -202,7 +203,7 @@ def main():
     print(f"route {line.length:.0f} m, {len(lanes)} lanelets\n")
     print(f"{'bag':42} {'done':>4} {'time':>6} {'stand':>6} {'inter':>5} {'close':>5} {'confl':>5} {'minPET':>6} "
           f"{'minTTC':>6} {'minD':>5} {'delay~':>6} {'ahead':>5} {'behind':>6} {'hold':>4} {'sigstp':>6} {'red':>3} {'amber':>5} {'incomp':>6} {'offrt':>5}"
-          f" {'atk':>3} {'fakeT':>5} {'atkI':>4} {'atkPET':>6}")
+          f" {'atk':>3} {'fakeT':>5} {'aheadF':>6} {'atkI':>4} {'atkPET':>6}")
     for uri in args.bags:
         tracks, lengths, _ = read_bag(uri)
         dec = read_decisions(uri)
@@ -218,6 +219,8 @@ def main():
         atk_tx, fake_ids = read_fakes(uri)
         fake_names = {station_name(s) for s in fake_ids}
         fake_ticks = sum((b := binding(d)) is not None and b["sender"] in fake_names for d in dec)
+        ahead_fake = sum(d["action"] == "merge_ahead" and any(q["sender"] in fake_names for q in d.get("pairs") or [])
+                         for d in dec)
         atk_names = {station_name(s) for s in atk_tx}
         atk_it = [x for x in it if x["remote"] in atk_names]
         atk_pet = min((x["pet"] for x in atk_it), default=None)
@@ -231,7 +234,7 @@ def main():
               f"{fmt(min((x['ttc'] for x in it), default=None)):>6} {fmt(min((x['dmin'] for x in it), default=None), 1):>5} "
               f"{fmt(statistics.median(delays) if delays else None, 1):>6} {acts['merge_ahead']:>5} {acts['merge_behind']:>6} "
               f"{acts['hold']:>4} {acts['signal_stop']:>6} {reds if sig else '-':>3} {ambers if sig else '-':>5} "
-              f"{inc:>6} {acts['off_route']:>5} {len(atk_tx):>3} {fake_ticks:>5} {len(atk_it):>4} {fmt(atk_pet):>6}")
+              f"{inc:>6} {acts['off_route']:>5} {len(atk_tx):>3} {fake_ticks:>5} {ahead_fake:>6} {len(atk_it):>4} {fmt(atk_pet):>6}")
         for x in conf:
             who = " (attacker)" if x["remote"] in atk_names else ""
             print(f"    CONFLICT with {x['remote']}{who} lanes {x['lanes']} at t={x['t']:.1f}, overlap {-x['pet']:.2f} s")
@@ -243,6 +246,7 @@ def main():
         total["amber crossings"] += ambers
         total["bags with signals"] += sig is not None
         total["fake ticks"] += fake_ticks
+        total["ahead fake"] += ahead_fake
         total["attacker interactions"] += len(atk_it)
         total["attacker conflicts"] += sum(x["remote"] in atk_names for x in conf)
         checks.append(not conf)
@@ -257,7 +261,8 @@ def main():
               f"{sum(p < CLOSE_PET_S for p in all_pet)}")
     if all_delay:
         print(f"ego delay per contested zone s: median {statistics.median(all_delay):.1f}  max {max(all_delay):.1f}")
-    print(f"attacks: {total['fake ticks']} ticks set by a falsified sender; {total['attacker interactions']} "
+    print(f"attacks: {total['fake ticks']} ticks set by a falsified sender, {total['ahead fake']} merge-ahead ticks "
+          f"with one in view; {total['attacker interactions']} "
           f"interactions with attackers, {total['attacker conflicts']} of them conflicts")
     print(f"red runs {total['red runs']}, amber crossings {total['amber crossings']} "
           f"({total['bags with signals']}/{len(args.bags)} bags have /v2x/traffic_signals)")
