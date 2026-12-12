@@ -11,6 +11,9 @@
 #   5D lures (l5_*):    PREFIX=l5 ATTACKS="intent_shift const_speed_offset" FRACS=1.0 CFG=/ws/src/cav_v2x/config/experiments/lure_speed.yaml tools/run_experiment.sh
 #
 # Then: ./dev.sh python3 tools/check_closed_loop.py bags/${PREFIX}_*
+#
+# Bags are archived zstd-compressed (about 15x, lossless). To read one: zstd -d -k bags/<bag>/*.db3.zst,
+# then rm bags/<bag>/*.db3 when done. Archive new ones with: zstd -T0 -10 --rm bags/<bag>/*.db3
 set -u
 W=$(cd "$(dirname "$0")/.." && pwd); B="python3 $W/tools/unity_bridge.py"
 IMG=ghcr.io/autowarefoundation/autoware:latest-humble-runtime-cuda
