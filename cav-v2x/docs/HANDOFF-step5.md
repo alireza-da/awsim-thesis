@@ -26,6 +26,13 @@ Everything in Section 4 is untested. Nothing has been compiled, built or run.
 > facing red is assumed not to enter: both matter for the threat model of 5.D and 5.H. The part 2 code
 > is commit 2e6c1533. See the testbed report, Sections IV-H, V-H and V-I.
 > The next step is 5.D.
+>
+> Status update, 2026-12-12: Section 5.D is complete (commits c208f4a3 and d9edc512). Its hypothesis
+> did not hold: in 24 attacked runs (intent_shift, const_pos_offset, ghost_sybil at 0.1 and 0.3)
+> there were 638 interactions and no conflicts; ghosts instead blocked the ego (4 of 8 routes under
+> ghost_sybil). Targeted lure runs with every NPC lying (5D-L, bags l5_*) also gave no conflicts, and
+> the lies hardly changed the decisions. Runner `tools/run_experiment.sh`; configs in
+> `config/experiments/`. See the testbed report, Sections V-J and V-K.
 
 ---
 
