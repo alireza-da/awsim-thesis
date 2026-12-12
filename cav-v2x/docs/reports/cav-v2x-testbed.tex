@@ -64,7 +64,7 @@
 
 \author{Alireza~Davoodi%
 \thanks{A. Davoodi is with Shiraz University of Technology, Shiraz, Iran. This report is part of the author's MSc thesis work, supervised by Dr. Omid Boushehrian.}%
-\thanks{Revision 2026-12-12. The report describes the repository github.com/alireza-da/fault-tolerant-cav, branch \texttt{thesis/\allowbreak{}cav-v2x}, whose code is at commit \texttt{d9edc512}.}}
+\thanks{Revision 2026-12-12. The report describes the repository github.com/alireza-da/fault-tolerant-cav, branch \texttt{thesis/\allowbreak{}cav-v2x}, whose code is at commit \texttt{4da60288}.}}
 
 \markboth{Technical Report, Revision 2026-12-12}{Davoodi: A V2X Testbed on AWSIM for Fault-Tolerant Cooperative Maneuvering}
 
@@ -106,7 +106,7 @@ Step & Content & State \\
 2 & V2X message package, on-board unit (OBU) emulator, channel emulator, recorder & Done \\
 3 & Honest two-vehicle baseline; numerical check of the conflict charts of~\cite{wang2023conflict} & Done \\
 4 & Attack injector (VeReMi set and conflicting intent), ground-truth labels & In progress (part A done, part B in progress) \\
-5 & Connected ego: closed loop on the charts of~\cite{wang2023conflict} (the trusting baseline), honest and attacked runs & In progress (parts A, C and D done) \\
+5 & Connected ego: closed loop on the charts of~\cite{wang2023conflict} (the trusting baseline), honest and attacked runs & In progress (parts A, C, D and E done) \\
 6 & Trust module, adaptive charts, comparison against a plausibility baseline & Planned \\
 \bottomrule
 \end{tabularx}
@@ -674,6 +674,19 @@ The ego applies three rules.
 \item \emph{Diverging lanes.} Lanes that split from a common lanelet (for example 345 and 483 from 111) overlap at the split, so the charts made the ego yield to a car \emph{behind} it on the shared approach (seed 1, npc36, $r_1 = \SI{87}{\metre}$ against $r_2 = \SI{55}{\metre}$). Such an encounter is now skipped when $r_1 > r_2$ and counted as \texttt{diverge\_\allowbreak{}behind}. The code marks this as a shortcut: it assumes that the remote arrives through the shared predecessor.
 \end{enumerate}
 V2I is treated as trusted infrastructure. Rule~2 is a traffic-law assumption about honest drivers: a remote that runs a red light, or that lies in its status, breaks it. This matters for the threat model of steps 5D and 5H.
+
+\subsection{Step 5E: Multiple Receivers}
+\label{sec:impl-receivers}
+
+Until step 5E, only the ego had an inbox, so equivocation, which sends different claims to different receivers, degenerated into a plain shift, and no receiver-side view of the other stations existed for local consensus or for the edges of a graph neural network (GNN). Step 5E (commit \texttt{415edb49}) adds a wildcard receiver.
+\begin{itemize}
+\item \texttt{channel\_\allowbreak{}emulator}: \texttt{receivers: ["*"]} makes every station present in the ground truth a receiver, with \texttt{/\allowbreak{}v2x/\allowbreak{}rx/\allowbreak{}<name>/\allowbreak{}\{status,intent\}} publishers created on the first delivery; despawned stations receive nothing. Explicit names work as before and can be combined with the wildcard.
+\item \texttt{attack\_\allowbreak{}injector}: \texttt{receivers: ["*"]} targets equivocation at every station heard in the last second.
+\item \texttt{config/\allowbreak{}experiments/\allowbreak{}all\_\allowbreak{}receivers.\allowbreak{}yaml} sets both.
+\item The launch file records only the inbox of the ego (\texttt{/\allowbreak{}v2x/\allowbreak{}rx/\allowbreak{}ego/\allowbreak{}*}), because the other inboxes carry about 30 times the received traffic of the ego.
+\item \texttt{tools/\allowbreak{}cpu\_\allowbreak{}sampler.\allowbreak{}sh} (commit \texttt{4da60288}) samples the CPU use of each node.
+\item A defect found before the final runs: inboxes of despawned NPCs stayed in the wildcard set and inflated the count of unknown receivers to \num{532000}. It was fixed, the affected runs were deleted and repeated, and \texttt{test/\allowbreak{}test\_\allowbreak{}receivers.\allowbreak{}py} covers it (\texttt{pytest}: 92 passed).
+\end{itemize}
 
 % =====================================================================
 \section{Verification and Results}
@@ -1246,6 +1259,47 @@ A first set of speed-lie runs claimed \SI{8}{\metre\per\second} \emph{above} the
 \subsubsection{Implementation Issue}
 \texttt{attack\_\allowbreak{}injector} declared its parameters with \texttt{declare\_\allowbreak{}parameters("attack\_\allowbreak{}params", ...)}, which in the \texttt{rclpy} of ROS 2 Humble ignores overrides from \texttt{--params-file}, so every \texttt{attack\_\allowbreak{}params} entry of a configuration was silently replaced by the defaults of \texttt{AttackParams} (Issue~18 of~\cite{davoodi2026platform}). The parameters are now declared by full name, and \texttt{test/\allowbreak{}test\_\allowbreak{}attack\_\allowbreak{}injector\_\allowbreak{}params.\allowbreak{}py} fails without the fix (\texttt{pytest}: 87 passed). The runs of steps 4 and 5D are unaffected, because the \texttt{attack\_\allowbreak{}params} of \texttt{testbed.\allowbreak{}yaml} equal the defaults.
 
+\subsection{Step 5E: Cost of Multiple Receivers}
+\label{sec:res-step5e}
+
+\subsubsection{Conditions}
+Three runs of \SI{120}{\second} in the Dense scene with V2I on and traffic seed 1: an honest run with the ego as the only receiver (\texttt{e5\_\allowbreak{}seed1\_\allowbreak{}none\_\allowbreak{}ego}, the baseline), an honest run with all receivers (\texttt{e5\_\allowbreak{}seed1\_\allowbreak{}none\_\allowbreak{}all}), and a run with \texttt{intent\_\allowbreak{}equivocation} at attacker fraction 0.3 and all receivers (\texttt{e5\_\allowbreak{}seed1\_\allowbreak{}equiv0.3\_\allowbreak{}all}). Each run had \texttt{tools/\allowbreak{}cpu\_\allowbreak{}sampler.\allowbreak{}sh} running in parallel; Listing~\ref{lst:e5} gives the commands.
+
+\begin{lstlisting}[caption={Multiple-receiver runs (step 5E); the CPU sampler runs alongside each.},label={lst:e5}]
+A="DUR=120 SEEDS=1 PREFIX=e5"
+C=/ws/src/cav_v2x/config/experiments/all_receivers.yaml
+env $A ATTACKS=none FRACS=0.0 TAG=none_ego \
+    tools/run_experiment.sh
+env $A ATTACKS=none FRACS=0.0 TAG=none_all CFG=$C \
+    tools/run_experiment.sh
+env $A ATTACKS=intent_equivocation FRACS=0.3 \
+    TAG=equiv0.3_all CFG=$C tools/run_experiment.sh
+./dev.sh python3 tools/check_closed_loop.py bags/e5_*
+\end{lstlisting}
+
+\subsubsection{Results}
+Table~\ref{tab:e5} gives the cost. With all receivers, the channel evaluated 31 times as many links (\num{1179533} against \num{37848} per approximately \SI{100}{\second}) and delivered \num{523811} messages against \num{15572}; \SI{56}{\percent} of the links were beyond the range of \SI{300}{\metre}. No message went to an unknown receiver, and the delivery queue stayed between 0 and 185 without growing, so the channel kept up. Under equivocation, 21 attackers sent targeted copies of each intent to every present station (alternately \SI{-4}{\metre\per\second} and \SI{+4}{\metre\per\second}), which raised the transmissions from approximately \num{39000} to \num{74000}. The decisions of the ego were identical with and without the wildcard (11 interactions, no conflicts, minimum PET \SI{4.20}{\second}). No route was completed, because \SI{120}{\second} is shorter than the route time of approximately \SI{150}{\second}; there was no standstill. The bag size did not change (\SIrange{169}{180}{\mega\byte} per \SI{120}{\second} before compression).
+
+\begin{table}[!t]
+\caption{CPU Use per Node With Multiple Receivers (Step 5E; Lifetime Average in Percent of One Core)}
+\label{tab:e5}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}Yccc@{}}
+\toprule
+Node & Ego only & All & All, equivocation \\
+\midrule
+\texttt{channel\_\allowbreak{}emulator} & 39 & 64 & 70 \\
+\texttt{attack\_\allowbreak{}injector} & 16 & 17 & 20 \\
+\texttt{ros2 bag record} & 11 & 12 & 14 \\
+\texttt{obu\_\allowbreak{}emulator} & 25 & 25 & 25 \\
+\texttt{ego\_\allowbreak{}app} & 36 & 36 & 36 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The resident memory was approximately \SI{53}{\mega\byte} per node and \SI{165}{\mega\byte} for \texttt{ego\_\allowbreak{}app}. These figures come from one seed and \SI{120}{\second}, and the CPU values are lifetime averages from \texttt{ps}, sampled every \SI{20}{\second}.
+
 % =====================================================================
 \section{Limitations and Future Work}
 \label{sec:limits}
@@ -1275,15 +1329,16 @@ The testbed as a whole has the following limitations.
 \item The DoS attacks of VeReMi are not implemented, because the channel has no bandwidth or congestion model.
 \item The impact of Sybil ghosts on the charts has not yet been analyzed; it needs a receiver-side analysis.
 \item The dangerous direction of a broken intent (the chart shows green and the remote then speeds up beyond its claim) has not been tested in isolation. The honest closed-loop runs of step 5C produced no conflicts (Section~\ref{sec:res-step5c}).
+\item Only the inbox of the ego is recorded. With a loss of 0, the other inboxes can be rebuilt offline from \texttt{/\allowbreak{}v2x/\allowbreak{}tx}, the ground truth and the range; with a loss above 0, the recorded topics (\texttt{RECORD\_\allowbreak{}TOPICS} in \texttt{testbed.\allowbreak{}launch.\allowbreak{}py}) must be widened.
 \item rosbag2 loses \SIrange{0.04}{0.07}{\percent} of \texttt{/\allowbreak{}v2x/\allowbreak{}obu} in dense runs on the recorder side.
 \item The trajectory of the US-23 experiment of~\cite{wang2023conflict} is not public, so its Table~II (\SIlist{13.58;10.45;10.31;7.07}{\second}) cannot be reproduced exactly; it has not been reproduced.
 \end{itemize}
 
 \subsection{Next Steps}
 
-Step 4B is in progress, and the remaining parts of step 5 are planned as follows; signal awareness and the attacked and lure runs of step 5D, formerly listed here, are complete (Sections~\ref{sec:impl-signals}, \ref{sec:res-step5d} and~\ref{sec:res-step5dl}).
+Step 4B is in progress, and the remaining parts of step 5 are planned as follows; signal awareness, the attacked and lure runs of step 5D and the multiple receivers of step 5E, formerly listed here, are complete (Sections~\ref{sec:impl-signals}, \ref{sec:res-step5d}, \ref{sec:res-step5dl} and~\ref{sec:impl-receivers}).
 \begin{itemize}
-\item Step 5E, multiple receivers: an inbox for every present station, needed for equivocation, local consensus and graph neural network (GNN) edges.
+\item Step 5F, graph dataset export: an offline tool that turns a bag into per-tick graphs for the GNN, with nodes for the claimed senders (ghosts included), features that a receiver can know, edges from the receiver views and from the proximity of claims, labels from the attack labels in a separate file, and splits by run or seed, never by tick.
 \end{itemize}
 
 Step 6 adds the trust module, adaptive charts, and a comparison against a plausibility baseline such as F2MD~\cite{kamel2020f2md}. The thesis proposal describes the method in three parts: a trust score obtained from sensor cross-checks, temporal consistency and a lightweight Byzantine-fault-tolerant (BFT) local consensus; trust-weighted conflict charts; and a resilient action among merge ahead, merge behind and hold. The design constraints identified in this report apply to it: honest NPCs brake at up to \SI{20}{\metre\per\second\squared}, honest kinematic glitches occur, and honest intents are broken approximately \SI{7}{\percent} of the time.
@@ -1292,7 +1347,7 @@ Step 6 adds the trust module, adaptive charts, and a comparison against a plausi
 \section{Conclusion}
 \label{sec:conclusion}
 
-A V2X testbed for the study of cooperative maneuvering with Byzantine senders was built on AWSIM. Ground truth for every actor and plans for every NPC are published from Unity; emulated OBUs, a per-receiver channel and a labeling attack injector run in ROS 2; and a connected ego drives on the conflict charts of~\cite{wang2023conflict} through the Autoware control interface. The implementation of the charts agreed with direct simulation of the underlying model in every sampled state, and no red claim was contradicted on honest urban traffic under the measured limits. Dense traffic exposed honest emergency braking as the main tension for any trust model, and a plan-based honest intent made the charts markedly more decisive while being broken approximately \SI{7}{\percent} of the time. An intent-shift attack produced only lures, which is the threat the trust module must detect. In honest closed-loop runs without signal information the trusting ego produced no conflicts in 88 interactions, but it failed to complete the route in four of eight runs because a remote waiting at a red light keeps the merge-ahead chart yellow indefinitely. With traffic-signal states received over V2I, it completed all eight runs with no conflicts in 248 interactions and no red-light violations. Under attack, the trusting ego produced no conflict in 638 interactions; ghost vehicles instead blocked it, so against these attacks it lost liveness rather than safety, and even targeted lures from every vehicle produced no conflict. The next steps are multiple receivers and the trust module itself.
+A V2X testbed for the study of cooperative maneuvering with Byzantine senders was built on AWSIM. Ground truth for every actor and plans for every NPC are published from Unity; emulated OBUs, a per-receiver channel and a labeling attack injector run in ROS 2; and a connected ego drives on the conflict charts of~\cite{wang2023conflict} through the Autoware control interface. The implementation of the charts agreed with direct simulation of the underlying model in every sampled state, and no red claim was contradicted on honest urban traffic under the measured limits. Dense traffic exposed honest emergency braking as the main tension for any trust model, and a plan-based honest intent made the charts markedly more decisive while being broken approximately \SI{7}{\percent} of the time. An intent-shift attack produced only lures, which is the threat the trust module must detect. In honest closed-loop runs without signal information the trusting ego produced no conflicts in 88 interactions, but it failed to complete the route in four of eight runs because a remote waiting at a red light keeps the merge-ahead chart yellow indefinitely. With traffic-signal states received over V2I, it completed all eight runs with no conflicts in 248 interactions and no red-light violations. Under attack, the trusting ego produced no conflict in 638 interactions; ghost vehicles instead blocked it, so against these attacks it lost liveness rather than safety, and even targeted lures from every vehicle produced no conflict. Every present station can now be a receiver, which gives equivocation real targets at about \SI{70}{\percent} of one core for the channel emulator. The next steps are the graph dataset export and the trust module itself.
 
 % =====================================================================
 \appendices
@@ -1398,7 +1453,7 @@ Table~\ref{tab:channel} gives the channel parameters of the honest baseline, Tab
 \toprule
 Parameter & Default & Meaning \\
 \midrule
-\texttt{receivers} & \texttt{[ego]} & Stations that get a \texttt{/\allowbreak{}v2x/\allowbreak{}rx/\allowbreak{}<name>/\allowbreak{}.\allowbreak{}.\allowbreak{}.} inbox \\
+\texttt{receivers} & \texttt{[ego]} & \texttt{["*"]} for every present station (step 5E). Stations that get a \texttt{/\allowbreak{}v2x/\allowbreak{}rx/\allowbreak{}<name>/\allowbreak{}.\allowbreak{}.\allowbreak{}.} inbox \\
 \texttt{range\_\allowbreak{}m} & 300 & Hard cut-off, typical DSRC and C-V2X sidelink range (\SI{550}{\metre} in the step 2 validation run) \\
 \texttt{base\_\allowbreak{}loss} $\rightarrow$ \texttt{edge\_\allowbreak{}loss} & 0 $\rightarrow$ 0 & Loss probability at \SI{0}{\metre} and at the range edge, quadratic in between \\
 \texttt{delay\_\allowbreak{}mean} $\pm$ \texttt{delay\_\allowbreak{}jitter} & $5 \pm 2$~\si{\milli\second} & Uniform; counted from the generation stamp of the payload \\

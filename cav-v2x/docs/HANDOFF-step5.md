@@ -33,6 +33,12 @@ Everything in Section 4 is untested. Nothing has been compiled, built or run.
 > ghost_sybil). Targeted lure runs with every NPC lying (5D-L, bags l5_*) also gave no conflicts, and
 > the lies hardly changed the decisions. Runner `tools/run_experiment.sh`; configs in
 > `config/experiments/`. See the testbed report, Sections V-J and V-K.
+>
+> Status update, 2026-12-12 (later): Section 5.E is complete (commits 415edb49 and 4da60288).
+> `receivers: ["*"]` makes every present station a receiver; equivocation now has real targets. With
+> all receivers the channel evaluates 31 times as many links and uses about 64% of one core (70% under
+> equivocation), and the ego's decisions are unchanged. Only the ego's inbox is recorded. See the
+> testbed report, Sections IV-I and V-L, and `EXPERIMENTS.md` (batch e5). The next step is 5.F.
 
 ---
 

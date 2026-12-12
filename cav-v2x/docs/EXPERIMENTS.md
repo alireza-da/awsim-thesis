@@ -26,12 +26,51 @@ on the workstation.
 
 | ID | Results date | Step | Runs | Code commit | Validator result | Report section |
 |---|---|---|---|---|---|---|
+| e5 | 2026-12-12 | 5E | 3 | `415edb49`, `4da60288` | see entry (no route can finish in 120 s) | V-L |
 | l5+8 | 2026-12-12 | 5D-L (accidental) | 4 | before `d9edc512` | 3 route failures (part of 33/36) | V-K |
 | l5 | 2026-12-12 | 5D-L | 8 | `d9edc512` | 33/36 over all `l5_*` (failures are the +8 runs) | V-K |
 | d5 | 2026-12-10 | 5D | 24 | `c208f4a3` | 66/72 | V-J |
 | c5w | 2026-12-09 | 5C part 2 | 8 | `2e6c1533` | 24/24 | V-I |
 | c5v | 2026-12-09 | 5C part 2 (intermediate) | not recorded | uncommitted | not used | V-I |
 | c5 | 2026-12-09 | 5C part 1 | 8 | `d7ed9eb4` (from memory, consistent with file times; validator `2e6c1533`) | 12/16 | V-H |
+
+## e5: multiple receivers
+
+- **Purpose:** wildcard receivers. Measure the link and CPU cost, check that the ego is unaffected,
+  and give equivocation real targets.
+- **Bags:** `bags/e5_seed1_none_ego` (honest, receivers `["ego"]`, the baseline),
+  `bags/e5_seed1_none_all` (honest, receivers `["*"]`),
+  `bags/e5_seed1_equiv0.3_all` (`intent_equivocation` at attacker fraction 0.3, receivers `["*"]`).
+- **Conditions:** Dense scene, V2I on, traffic seed 1, 120 s. `testbed.yaml` for `none_ego`;
+  `src/cav_v2x/config/experiments/all_receivers.yaml` (receivers `["*"]` in both `channel_emulator`
+  and `attack_injector`) for the other two.
+- **Commands** (from `cav-v2x/`, each with `tools/cpu_sampler.sh /tmp/cpu_<x>.log &` in parallel):
+  - `DUR=120 SEEDS=1 PREFIX=e5 ATTACKS=none FRACS=0.0 TAG=none_ego tools/run_experiment.sh`
+  - `DUR=120 SEEDS=1 PREFIX=e5 ATTACKS=none FRACS=0.0 TAG=none_all CFG=/ws/src/cav_v2x/config/experiments/all_receivers.yaml tools/run_experiment.sh`
+  - `DUR=120 SEEDS=1 PREFIX=e5 ATTACKS=intent_equivocation FRACS=0.3 TAG=equiv0.3_all CFG=/ws/src/cav_v2x/config/experiments/all_receivers.yaml tools/run_experiment.sh`
+- **Code:** `415edb49` (code, configuration, tests), `4da60288` (`tools/cpu_sampler.sh`). `none_ego` ran
+  on the code before the despawned-inbox fix, which does not affect the ego-only path.
+- **Validator:** `./dev.sh python3 tools/check_closed_loop.py bags/e5_*` (after decompressing).
+- **Result:**
+  - Links per about 100 s: 37,848 with the ego only, 1,179,533 with all receivers (31 times).
+    Delivered: 15,572 and 523,811 (range 300 m; 56% of links out of range). Unknown receivers 0.
+    The delivery queue stays between 0 and 185 and does not grow.
+  - CPU, lifetime average in % of one core, ego only / all / all with equivocation:
+    `channel_emulator` 39 / 64 / 70, `attack_injector` 16 / 17 / 20, `ros2 bag record` 11 / 12 / 14;
+    `obu_emulator` (25) and `ego_app` (36) unchanged. Resident memory about 53 MB per node,
+    165 MB for `ego_app`.
+  - Equivocation: 21 attackers. Transmissions grow from 39k to 74k because each attacker intent
+    becomes targeted copies for every present station (alternately −4 and +4 m/s). Before 5E it
+    degenerated to a plain shift, because the ego was the only receiver.
+  - Ego: identical decisions with and without `"*"` (11 interactions, no conflicts, minimum PET
+    4.20 s). No route was completed, because 120 s is shorter than the 150 s route; no standstill.
+- **Caveats:** one seed and 120 s only. CPU figures are lifetime averages from `ps`, sampled every
+  20 s. A bug found before the final runs (inboxes of despawned NPCs stayed in the wildcard set and
+  inflated "unknown rx" to 532k) was fixed; the affected `none_all` and equivocation runs were deleted
+  and rerun, and `test_receivers.py` covers it (pytest 92 passed). Only the ego's inbox is recorded
+  (`/v2x/rx/ego/*`); with loss 0 the other inboxes can be rebuilt offline from `/v2x/tx`, ground truth
+  and range, but with loss above 0 `RECORD_TOPICS` in `testbed.launch.py` must be widened. Bag size is
+  unchanged (169 to 180 MB per 120 s before compression).
 
 ## l5+8: accidental lure runs with the opposite lie
 
