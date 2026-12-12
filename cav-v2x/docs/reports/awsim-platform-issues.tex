@@ -47,7 +47,7 @@
 
 \newcolumntype{L}{>{\raggedright\arraybackslash}X}
 
-\markboth{Technical Note, Revision 2026-12-09}%
+\markboth{Technical Note, Revision 2026-12-12}%
 {Davoodi: Deploying AWSIM and Autoware on Linux for V2X Research}
 
 \begin{document}
@@ -57,7 +57,7 @@
 \author{Alireza~Davoodi%
 \thanks{The author is with Shiraz University of Technology, Shiraz, Iran. This work is part of
 the author's MSc thesis, supervised by Dr.~Omid Boushehrian.}%
-\thanks{Revision 2026-12-09. The note describes the repository
+\thanks{Revision 2026-12-12. The note describes the repository
 \texttt{github.\allowbreak{}com/\allowbreak{}alireza-da/\allowbreak{}fault-tolerant-cav}, branch \texttt{thesis/\allowbreak{}cav-v2x}, at commit
 \texttt{b27a5894}.}}
 
@@ -102,7 +102,7 @@ of a night and is not documented anywhere upstream.
 
 Section~\ref{sec:platform} describes the hardware, the operating system, the software stack and
 the disk footprint. Section~\ref{sec:install} gives the installation procedure.
-Section~\ref{sec:issues} reports Issues 01--17, each with its symptom, root cause, resolution or
+Section~\ref{sec:issues} reports Issues 01--19, each with its symptom, root cause, resolution or
 workaround, and status. Section~\ref{sec:lessons} states two lessons learned,
 Section~\ref{sec:verify} gives the checks for a working installation, and
 Section~\ref{sec:conclusion} concludes the note.
@@ -378,6 +378,8 @@ Issue & Title & Component & Status \\
 15 & Volatile publisher never reaches the ego control input & AWSIM control & Resolved \\
 16 & AWSIM applies the last control command indefinitely and unclamped & AWSIM control & Workaround \\
 17 & Bag loses \texttt{metadata.\allowbreak{}yaml} if its folder moves during recording & rosbag2 & Resolved \\
+18 & Parameter overrides from a file silently ignored for parameters declared in a namespace & ROS 2 & Resolved \\
+19 & The batch runner stops every container of the Autoware image & Testbed & Workaround \\
 \bottomrule
 \end{tabularx}
 \end{table*}
@@ -1006,6 +1008,39 @@ or renamed while a launch is recording.
 
 \paragraph{Status}
 Resolved.
+
+% ----------------------------------------------------------------------
+\subsection{Issue 18: Parameter Overrides From a File Silently Ignored for Parameters Declared in a Namespace}
+\label{sec:issue18}
+
+\paragraph{Symptom}
+The lure runs of the testbed (step 5D-L, 2026-12-11) were configured with \texttt{speed\_\allowbreak{}offset: -8.0} in a parameter file, but every attacker claimed \SI{8}{\metre\per\second} \emph{above} its true speed. No warning or error was printed. Every entry under \texttt{attack\_\allowbreak{}params} of any parameter file had been ignored in the same way.
+
+\paragraph{Root Cause}
+The node \texttt{attack\_\allowbreak{}injector} declared these parameters with \texttt{Node.\allowbreak{}declare\_\allowbreak{}parameters("attack\_\allowbreak{}params", [(name, default), ...])}. With the \texttt{rclpy} of ROS 2 Humble used here, values from \texttt{--params-file} are not applied to parameters declared this way, so the defaults of the code remained in force. Parameters declared one by one with their full name, \texttt{declare\_\allowbreak{}parameter("attack\_\allowbreak{}params.\allowbreak{}<name>", default)}, do receive the override. The behavior was observed in this installation; whether it is intended upstream was not checked.
+
+\paragraph{Resolution}
+The parameters are declared by full name (commit \texttt{d9edc512}), and the regression test \texttt{test/\allowbreak{}test\_\allowbreak{}attack\_\allowbreak{}injector\_\allowbreak{}params.\allowbreak{}py} fails without the fix. The four runs made before the fix are kept and labeled \texttt{\_plus8}. Earlier attacked runs are unaffected because their parameter file equals the defaults. Every node that reads a parameter group from a file should be checked the same way.
+
+\paragraph{Status}
+Resolved for \texttt{attack\_\allowbreak{}injector}.
+
+% ----------------------------------------------------------------------
+\subsection{Issue 19: The Batch Runner Stops Every Container of the Autoware Image}
+\label{sec:issue19}
+
+\paragraph{Symptom}
+A command run in a container of the Autoware runtime image, such as the validator started through \texttt{./\allowbreak{}dev.\allowbreak{}sh}, can be terminated without warning while a batch of recorded runs is in progress.
+
+\paragraph{Root Cause}
+At the end of each run, \texttt{tools/\allowbreak{}run\_\allowbreak{}experiment.\allowbreak{}sh} stops the launch with \texttt{docker stop} on every container started from the image \texttt{ghcr.\allowbreak{}io/\allowbreak{}autowarefoundation/\allowbreak{}autoware:\allowbreak{}latest-\allowbreak{}humble-\allowbreak{}runtime-\allowbreak{}cuda}, not only on the container of that launch.
+
+\paragraph{Workaround}
+Do not run the validator or any other \texttt{./\allowbreak{}dev.\allowbreak{}sh} command while a batch is running. A durable fix would stop only the container that the runner started.
+
+\paragraph{Status}
+Workaround.
+
 
 % ======================================================================
 \section{Lessons Learned}

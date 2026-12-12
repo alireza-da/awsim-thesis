@@ -16,7 +16,7 @@ The project site, https://alireza-da.github.io/fault-tolerant-cav/, presents the
 | Source | Title (short) | Updated when |
 |---|---|---|
 | [reports/cav-v2x-testbed.tex](reports/cav-v2x-testbed.tex) | Technical report: the V2X testbed's design, implementation and verification. **Primary record of the work.** | After every step or sub-step |
-| [reports/awsim-platform-issues.tex](reports/awsim-platform-issues.tex) | Technical note: AWSIM and Autoware deployment, Issues 01–17 with root causes and resolutions | When a platform issue is found |
+| [reports/awsim-platform-issues.tex](reports/awsim-platform-issues.tex) | Technical note: AWSIM and Autoware deployment, Issues 01–19 with root causes and resolutions | When a platform issue is found |
 | [reports/references.bib](reports/references.bib) | Shared bibliography (IEEEtran.bst) | When a source is cited |
 | [figures/](figures/) | Figures produced by the analysis tools | When a tool produces a figure |
 
@@ -28,6 +28,7 @@ provides `IEEEtran`). Build outputs, including PDFs, are git-ignored.
 | File | Purpose |
 |---|---|
 | [STYLE.md](STYLE.md) | The documentation standard |
+| [EXPERIMENTS.md](EXPERIMENTS.md) | Experiment log: one entry per batch of recorded runs (bags, command, commit, validator result, caveats) |
 | [HANDOFF-step5.md](HANDOFF-step5.md) | Handoff for work from step 5 onward (state on 2026-12-09, plan for steps 5A–5H) |
 
 The former HTML versions (`cav-v2x-guide.html`, `awsim-bringup.html`) were removed on 2026-12-09 after the LaTeX conversion was reviewed; they remain in the git history.

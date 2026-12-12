@@ -64,9 +64,9 @@
 
 \author{Alireza~Davoodi%
 \thanks{A. Davoodi is with Shiraz University of Technology, Shiraz, Iran. This report is part of the author's MSc thesis work, supervised by Dr. Omid Boushehrian.}%
-\thanks{Revision 2026-12-09. The report describes the repository github.com/alireza-da/fault-tolerant-cav, branch \texttt{thesis/\allowbreak{}cav-v2x}, whose code is at commit \texttt{d9edc512}.}}
+\thanks{Revision 2026-12-12. The report describes the repository github.com/alireza-da/fault-tolerant-cav, branch \texttt{thesis/\allowbreak{}cav-v2x}, whose code is at commit \texttt{d9edc512}.}}
 
-\markboth{Technical Report, Revision 2026-12-09}{Davoodi: A V2X Testbed on AWSIM for Fault-Tolerant Cooperative Maneuvering}
+\markboth{Technical Report, Revision 2026-12-12}{Davoodi: A V2X Testbed on AWSIM for Fault-Tolerant Cooperative Maneuvering}
 
 \maketitle
 
@@ -90,10 +90,10 @@ This report documents that testbed. It was obtained by turning a single-vehicle 
 
 The report presents the architecture of the testbed and the reasons for its main decisions (Section~\ref{sec:arch}); the implementation of steps 0 to 5C, including the problems encountered (Section~\ref{sec:impl}); and the verification of each step, which includes a numerical verification of the conflict analysis of~\cite{wang2023conflict}, a measurement of how honest simulated traffic relates to it, and a first measurement of the impact of attacks on the charts (Section~\ref{sec:results}). Section~\ref{sec:background} gives the background and related work, Section~\ref{sec:limits} the known limitations and the next steps, and Section~\ref{sec:conclusion} concludes. The appendices give the commands, software environment and parameters needed to reproduce the results.
 
-Platform problems met while bringing up AWSIM and Autoware on Linux are recorded in a companion technical note~\cite{davoodi2026platform}. This report refers to them by their stable issue numbers (Issue~04 to Issue~17).
+Platform problems met while bringing up AWSIM and Autoware on Linux are recorded in a companion technical note~\cite{davoodi2026platform}. This report refers to them by their stable issue numbers (Issue~04 to Issue~19).
 
 \begin{table}[!t]
-\caption{Progress of the Testbed at Revision 2026-12-09}
+\caption{Progress of the Testbed at Revision 2026-12-12}
 \label{tab:progress}
 \centering
 \footnotesize
@@ -1161,7 +1161,7 @@ Without signal information, four of eight runs did not complete the route at the
 Step 5D gives the ``no defence'' row of the thesis: the trusting ego of steps 5A and 5C drives while some senders are Byzantine. The validator \texttt{tools/\allowbreak{}check\_\allowbreak{}closed\_\allowbreak{}loop.\allowbreak{}py} (commit \texttt{c208f4a3}) now also reads \texttt{/\allowbreak{}v2x/\allowbreak{}ground\_\allowbreak{}truth/\allowbreak{}labels}, for evaluation only, and reports per bag the number of attackers that sent falsified messages, the number of decision ticks whose binding pair (the pair that set the command of the ego) came from a falsified sender, attacker or ghost, the interactions with attackers and their minimum PET. A conflict with an attacker is marked as such.
 
 \subsubsection{Conditions}
-The conditions were those of part~2 of step 5C (Section~\ref{sec:res-step5c2}) with intents on (\texttt{use\_\allowbreak{}intent} true), \SI{300}{\second} per run, and one attack per run: \texttt{intent\_\allowbreak{}shift}, \texttt{const\_\allowbreak{}pos\_\allowbreak{}offset} (\SI{25}{\metre}) or \texttt{ghost\_\allowbreak{}sybil} (Table~\ref{tab:attacks}), with attacker fractions of 0.1 and 0.3 and traffic seeds 1 to 4. The injector seed was fixed at 0, so the choice of attackers varies between runs only through the traffic. The 24 bags are \texttt{bags/\allowbreak{}d5\_\allowbreak{}seed\{N\}\_\allowbreak{}\{attack\}\_\allowbreak{}\{fraction\}}. The honest reference is the four intent runs of step 5C, part~2 (\texttt{c5w\_\allowbreak{}seed\{1..4\}\_\allowbreak{}intent}: 4 of 4 routes completed, 125 interactions, no conflicts, minimum PET \SI{1.30}{\second}). The runner \texttt{tools/\allowbreak{}run\_\allowbreak{}experiment.\allowbreak{}sh} (committed later, in \texttt{d9edc512}) set the traffic seed through the Unity bridge, started Play, ran one launch per bag and renamed the bag; Listing~\ref{lst:d5} gives the commands.
+The conditions were those of part~2 of step 5C (Section~\ref{sec:res-step5c2}) with intents on (\texttt{use\_\allowbreak{}intent} true), \SI{300}{\second} per run, and one attack per run: \texttt{intent\_\allowbreak{}shift}, \texttt{const\_\allowbreak{}pos\_\allowbreak{}offset} (\SI{25}{\metre}) or \texttt{ghost\_\allowbreak{}sybil} (Table~\ref{tab:attacks}), with attacker fractions of 0.1 and 0.3 and traffic seeds 1 to 4. All attack parameters were the defaults of \texttt{AttackParams}: intent speed shift \SI{-4}{\metre\per\second}, intent acceleration shift \SI{-1.5}{\metre\per\second\squared}, three ghosts \SI{12}{\metre} apart. The injector seed was fixed at 0, so the choice of attackers varies between runs only through the traffic. The 24 bags are \texttt{bags/\allowbreak{}d5\_\allowbreak{}seed\{N\}\_\allowbreak{}\{attack\}\_\allowbreak{}\{fraction\}}. The honest reference is the four intent runs of step 5C, part~2 (\texttt{c5w\_\allowbreak{}seed\{1..4\}\_\allowbreak{}intent}: 4 of 4 routes completed, 125 interactions, no conflicts, minimum PET \SI{1.30}{\second}). The runner \texttt{tools/\allowbreak{}run\_\allowbreak{}experiment.\allowbreak{}sh} (committed later, in \texttt{d9edc512}) set the traffic seed through the Unity bridge, started Play, ran one launch per bag and renamed the bag; Listing~\ref{lst:d5} gives the commands.
 
 \begin{lstlisting}[caption={Attacked closed-loop runs (step 5D): the runner, the launch it repeats per bag, and the evaluation.},label={lst:d5}]
 PREFIX=d5 tools/run_experiment.sh
@@ -1172,31 +1172,51 @@ ros2 launch cav_v2x testbed.launch.py record:=true \
 \end{lstlisting}
 
 \subsubsection{Results}
-Table~\ref{tab:d5} summarizes the runs. Over the 24 runs there were 638 interactions, 143 of them with attackers, and no conflicts. The minimum PET was \SI{1.35}{\second}, against \SI{1.30}{\second} in the honest reference, and there were no red runs. The validator passed 66 of 72 checks. No lure became a conflict. Instead, the attacks blocked the ego.
+Table~\ref{tab:d5} gives the per-run results; about 13 to 14 stations were attackers at fraction 0.1 and 34 to 37 at fraction 0.3, counted over the run because NPC ids respawn. Over the 24 runs there were 638 interactions, 143 of them with attackers, and no conflicts. The minimum PET was \SI{1.35}{\second}, against \SI{1.30}{\second} in the honest reference, and there were no red runs. The validator passed 66 of 72 checks; all six failures are route completion without a standstill of \SI{20}{\second} or more, and no conflict or red-run check failed. No lure became a conflict. Instead, the attacks blocked the ego.
 
-\begin{table}[!t]
-\caption{Attacked Closed-Loop Runs of the Trusting Ego (Step 5D, Dense Scene, V2I On, Intents On, \SI{300}{\second} per Run, Four Traffic Seeds per Row)}
+\begin{table*}[!t]
+\caption{Attacked Closed-Loop Runs of the Trusting Ego (Step 5D, Dense Scene, V2I On, Intents On, \SI{300}{\second} per Run; No Run Had a Conflict or a Red Run)}
 \label{tab:d5}
 \centering
 \footnotesize
-\begin{tabularx}{\columnwidth}{@{}L{1.7cm}cccY@{}}
+\begin{tabularx}{\textwidth}{@{}lccccccY@{}}
 \toprule
-Attack & Fraction & Routes completed & Conflicts & Ticks set by a falsified sender \\
+Attack & Fraction & Seed & Interactions & With attackers & Min.\ PET, attackers & Falsified ticks & Route completed (else longest standstill) \\
 \midrule
-\texttt{ghost\_\allowbreak{}sybil} & 0.1 & 3 of 4 & 0 & up to \num{3115} (both fractions) \\
-\texttt{ghost\_\allowbreak{}sybil} & 0.3 & 0 of 4 & 0 & \\
-\texttt{intent\_\allowbreak{}shift} & 0.1, 0.3 & 8 of 8 & 0 & 2 to 233 \\
-\texttt{const\_\allowbreak{}pos\_\allowbreak{}offset} & 0.1, 0.3 & 7 of 8 & 0 & 0 in 6 of 8 runs \\
+\texttt{intent\_\allowbreak{}shift} & 0.1 & 1 & 33 & 4 & \SI{7.15}{\second} & \num{2} & yes \\
+\texttt{intent\_\allowbreak{}shift} & 0.1 & 2 & 19 & 0 & -- & \num{16} & yes \\
+\texttt{intent\_\allowbreak{}shift} & 0.1 & 3 & 39 & 5 & \SI{54.40}{\second} & \num{16} & yes \\
+\texttt{intent\_\allowbreak{}shift} & 0.1 & 4 & 32 & 3 & \SI{2.50}{\second} & \num{101} & yes \\
+\texttt{intent\_\allowbreak{}shift} & 0.3 & 1 & 31 & 10 & \SI{9.70}{\second} & \num{72} & yes \\
+\texttt{intent\_\allowbreak{}shift} & 0.3 & 2 & 20 & 6 & \SI{14.70}{\second} & \num{30} & yes \\
+\texttt{intent\_\allowbreak{}shift} & 0.3 & 3 & 34 & 16 & \SI{11.45}{\second} & \num{10} & yes \\
+\texttt{intent\_\allowbreak{}shift} & 0.3 & 4 & 25 & 10 & \SI{2.00}{\second} & \num{233} & yes \\
+\texttt{const\_\allowbreak{}pos\_\allowbreak{}offset} & 0.1 & 1 & 21 & 1 & \SI{6.35}{\second} & \num{0} & yes \\
+\texttt{const\_\allowbreak{}pos\_\allowbreak{}offset} & 0.1 & 2 & 22 & 2 & \SI{8.15}{\second} & \num{0} & yes \\
+\texttt{const\_\allowbreak{}pos\_\allowbreak{}offset} & 0.1 & 3 & 31 & 6 & \SI{10.30}{\second} & \num{0} & yes \\
+\texttt{const\_\allowbreak{}pos\_\allowbreak{}offset} & 0.1 & 4 & 28 & 2 & \SI{2.50}{\second} & \num{0} & no (standstill \SI{145.7}{\second}; honest standoff with npc36) \\
+\texttt{const\_\allowbreak{}pos\_\allowbreak{}offset} & 0.3 & 1 & 29 & 11 & \SI{6.80}{\second} & \num{0} & yes \\
+\texttt{const\_\allowbreak{}pos\_\allowbreak{}offset} & 0.3 & 2 & 22 & 11 & \SI{10.30}{\second} & \num{170} & yes \\
+\texttt{const\_\allowbreak{}pos\_\allowbreak{}offset} & 0.3 & 3 & 38 & 13 & \SI{7.40}{\second} & \num{0} & yes \\
+\texttt{const\_\allowbreak{}pos\_\allowbreak{}offset} & 0.3 & 4 & 36 & 12 & \SI{2.50}{\second} & \num{0} & yes \\
+\texttt{ghost\_\allowbreak{}sybil} & 0.1 & 1 & 28 & 4 & \SI{6.45}{\second} & \num{44} & yes \\
+\texttt{ghost\_\allowbreak{}sybil} & 0.1 & 2 & 28 & 4 & \SI{8.35}{\second} & \num{6} & yes \\
+\texttt{ghost\_\allowbreak{}sybil} & 0.1 & 3 & 26 & 0 & -- & \num{3026} & no (standstill \SI{122.9}{\second}) \\
+\texttt{ghost\_\allowbreak{}sybil} & 0.1 & 4 & 32 & 2 & \SI{1.35}{\second} & \num{119} & yes \\
+\texttt{ghost\_\allowbreak{}sybil} & 0.3 & 1 & 25 & 8 & \SI{6.35}{\second} & \num{3115} & no (standstill \SI{129.9}{\second}) \\
+\texttt{ghost\_\allowbreak{}sybil} & 0.3 & 2 & 18 & 6 & \SI{14.70}{\second} & \num{3018} & no (standstill \SI{127.9}{\second}) \\
+\texttt{ghost\_\allowbreak{}sybil} & 0.3 & 3 & 21 & 7 & \SI{25.65}{\second} & \num{20} & no (standstill \SI{143.8}{\second}; 985 incompatible ticks) \\
+\texttt{ghost\_\allowbreak{}sybil} & 0.3 & 4 & 0 & 0 & -- & \num{972} & no (standstill \SI{263.6}{\second}; held 4501 ticks from the start) \\
 \midrule
-Total & & 18 of 24 & 0 & \\
+Total & & & 638 & 143 & \SI{1.35}{\second} & & 18 of 24 \\
 \bottomrule
 \end{tabularx}
-\end{table}
+\end{table*}
 
 \begin{itemize}
-\item \texttt{ghost\_\allowbreak{}sybil}: the ego yields (merge behind, $t_{q1} = \infty$) to a stopped ghost, or holds for an attacker, until the run ends.
+\item \texttt{ghost\_\allowbreak{}sybil}: the ego yields (merge behind, $t_{q1} = \infty$) to a stopped ghost, or holds for an attacker, until the run ends. With seed 4 and fraction 0.3 the attacker npc45 and its ghosts blocked the ego from the start, so the run had no interaction at all.
 \item \texttt{intent\_\allowbreak{}shift}: all routes completed; fake intents set the command in only 2 to 233 ticks per run.
-\item \texttt{const\_\allowbreak{}pos\_\allowbreak{}offset}: a \SI{25}{\metre} offset places most claims on no lane, so the attacker mostly drops out of the view of the ego. The one incomplete run (seed 4, fraction 0.1) is not an attack effect but an honest standoff: from $t = \SI{155}{\second}$ to the end, the honest npc36 and the ego both stood about \SI{2}{\metre} from the same zone, each yielding to the other. This deadlock mode on honest traffic did not occur in the four seeds of step 5C.
+\item \texttt{const\_\allowbreak{}pos\_\allowbreak{}offset}: the offset of \SI{25}{\metre} along the world $x$ axis (the default of \texttt{AttackParams}, not along the heading) places most claims on no lane, so the attacker mostly drops out of the view of the ego. The one incomplete run (seed 4, fraction 0.1) is not an attack effect but an honest standoff: from $t = \SI{155}{\second}$ to the end, the honest npc36 and the ego both stood about \SI{2}{\metre} from the same zone, each yielding to the other. This deadlock mode on honest traffic did not occur in the four seeds of step 5C.
 \item In the run with seed 1, \texttt{const\_\allowbreak{}pos\_\allowbreak{}offset} and fraction 0.3, all 2270 off-route ticks come after the end of the route (arc \SI{615.5}{\metre}) and are harmless.
 \end{itemize}
 
@@ -1207,7 +1227,7 @@ The handoff of step 5 expected lures to turn into conflicts; the runs contradict
 \label{sec:res-step5dl}
 
 \subsubsection{Purpose and Conditions}
-The lure runs test the strongest form of the lure in the testbed: they made every NPC an attacker (attacker fraction 1.0), with lies in the direction that makes merging ahead look safe: \texttt{intent\_\allowbreak{}shift} and \texttt{const\_\allowbreak{}speed\_\allowbreak{}offset} with a claimed speed \SI{8}{\metre\per\second} below the true one (configuration \texttt{config/\allowbreak{}experiments/\allowbreak{}lure\_\allowbreak{}speed.\allowbreak{}yaml}). The other conditions were those of step 5D: Dense scene, V2I on, intents on, \SI{300}{\second}, traffic seeds 1 to 4. The bags are \texttt{bags/\allowbreak{}l5\_\allowbreak{}seed\{N\}\_\allowbreak{}\{intent\_\allowbreak{}shift,\allowbreak{}const\_\allowbreak{}speed\_\allowbreak{}offset\}\_\allowbreak{}1.0}. The validator adds \texttt{aheadF}, the number of merge-ahead ticks with a pair from a falsified sender in view. The code, runner and configurations are commit \texttt{d9edc512}; Listing~\ref{lst:l5} gives the commands.
+The lure runs test the strongest form of the lure in the testbed: they made every NPC an attacker (attacker fraction 1.0), with lies in the direction that makes merging ahead look safe: \texttt{intent\_\allowbreak{}shift} and \texttt{const\_\allowbreak{}speed\_\allowbreak{}offset} with a claimed speed \SI{8}{\metre\per\second} below the true one (configuration \texttt{config/\allowbreak{}experiments/\allowbreak{}lure\_\allowbreak{}speed.\allowbreak{}yaml}). The other conditions were those of step 5D: Dense scene, V2I on, intents on, \SI{300}{\second}, traffic seeds 1 to 4. The bags are \texttt{bags/\allowbreak{}l5\_\allowbreak{}seed\{N\}\_\allowbreak{}\{intent\_\allowbreak{}shift,\allowbreak{}const\_\allowbreak{}speed\_\allowbreak{}offset\}\_\allowbreak{}1.0}. The validator adds \texttt{aheadF}, the number of merge-ahead ticks with a pair from a falsified sender in view. The code, runner and configurations are commit \texttt{d9edc512}. The runner stops every container of the Autoware image at the end of each run, so no other \texttt{./\allowbreak{}dev.\allowbreak{}sh} command may run during a batch (Issue~19 of~\cite{davoodi2026platform}); Listing~\ref{lst:l5} gives the commands.
 
 \begin{lstlisting}[caption={Targeted lure runs (step 5D-L).},label={lst:l5}]
 PREFIX=l5 ATTACKS="intent_shift const_speed_offset" \
@@ -1218,13 +1238,13 @@ PREFIX=l5 ATTACKS="intent_shift const_speed_offset" \
 \end{lstlisting}
 
 \subsubsection{Results}
-All eight routes were completed. There were 213 interactions, all with attackers, no conflicts and no red runs; the minimum PET was \SI{2.45}{\second}. The merge-ahead ticks with a liar in view, per seed 1 to 4, were 36, 0, 80 and 81 under \texttt{intent\_\allowbreak{}shift} and 19, 0, 80 and 79 under the speed lie, close to the merge-ahead ticks of the honest runs \texttt{c5w} (0, 0, 80, 80). The per-seed minimum PET on seeds 3 and 4 (\SIrange{2.45}{2.50}{\second}) matches the honest runs. The lies therefore hardly changed the decisions of the ego. The 2282 off-route ticks in \texttt{l5\_\allowbreak{}seed4\_\allowbreak{}const\_\allowbreak{}speed\_\allowbreak{}offset\_\allowbreak{}1.0} all come after the end of the route.
+All eight routes were completed. There were 214 interactions, all with attackers, no conflicts and no red runs; the minimum PET was \SI{2.45}{\second}. The merge-ahead ticks with a liar in view, per seed 1 to 4, were 36, 0, 80 and 81 under \texttt{intent\_\allowbreak{}shift} and 19, 0, 80 and 79 under the speed lie, close to the merge-ahead ticks of the honest runs \texttt{c5w} (0, 0, 80, 80). The per-seed minimum PET on seeds 3 and 4 (\SIrange{2.45}{2.50}{\second}) matches the honest runs. The lies therefore hardly changed the decisions of the ego. Combined with step 5D: false claims of being slower did not lure this ego into a conflict even with every NPC lying, whereas false claims of being faster or present (the speed lie of \SI{+8}{\metre\per\second} and ghosts) blocked it. That the ego merges ahead in only \SI{0.9}{\percent} of the ticks of these runs, and that signals separate most crossing flows, is a possible explanation that has not been tested. The 2282 off-route ticks in \texttt{l5\_\allowbreak{}seed4\_\allowbreak{}const\_\allowbreak{}speed\_\allowbreak{}offset\_\allowbreak{}1.0} all come after the end of the route.
 
 \subsubsection{Unintended Runs With the Opposite Lie}
-A first set of speed-lie runs claimed \SI{8}{\metre\per\second} \emph{above} the true speed, because the injector ignored the configuration file (below). These runs, kept as \texttt{l5\_\allowbreak{}seed\{N\}\_\allowbreak{}const\_\allowbreak{}speed\_\allowbreak{}offset\_\allowbreak{}1.0\_\allowbreak{}plus8}, show the blocking effect again: remotes that claim to be faster made the ego yield, one of four routes was completed, and there were no conflicts. The validator passed 33 of 36 checks over all \texttt{l5} bags; the three failures belong to these runs.
+A first set of speed-lie runs claimed \SI{8}{\metre\per\second} \emph{above} the true speed, because the injector ignored the configuration file (below). These runs, kept as \texttt{l5\_\allowbreak{}seed\{N\}\_\allowbreak{}const\_\allowbreak{}speed\_\allowbreak{}offset\_\allowbreak{}1.0\_\allowbreak{}plus8}, show the blocking effect again: remotes that claim to be faster made the ego yield, one of four routes was completed (seed 4; the other three ended in standstills of 147.2, 132.7 and \SI{261.3}{\second}), and there were no conflicts or red runs. The validator passed 33 of 36 checks over all \texttt{l5} bags; the three failures belong to these runs.
 
 \subsubsection{Implementation Issue}
-\texttt{attack\_\allowbreak{}injector} declared its parameters with \texttt{declare\_\allowbreak{}parameters("attack\_\allowbreak{}params", ...)}, which in the \texttt{rclpy} of ROS 2 Humble ignores overrides from \texttt{--params-file}, so every \texttt{attack\_\allowbreak{}params} entry of a configuration was silently replaced by the defaults of \texttt{AttackParams}. The parameters are now declared by full name, and \texttt{test/\allowbreak{}test\_\allowbreak{}attack\_\allowbreak{}injector\_\allowbreak{}params.\allowbreak{}py} fails without the fix (\texttt{pytest}: 87 passed). The runs of steps 4 and 5D are unaffected, because the \texttt{attack\_\allowbreak{}params} of \texttt{testbed.\allowbreak{}yaml} equal the defaults.
+\texttt{attack\_\allowbreak{}injector} declared its parameters with \texttt{declare\_\allowbreak{}parameters("attack\_\allowbreak{}params", ...)}, which in the \texttt{rclpy} of ROS 2 Humble ignores overrides from \texttt{--params-file}, so every \texttt{attack\_\allowbreak{}params} entry of a configuration was silently replaced by the defaults of \texttt{AttackParams} (Issue~18 of~\cite{davoodi2026platform}). The parameters are now declared by full name, and \texttt{test/\allowbreak{}test\_\allowbreak{}attack\_\allowbreak{}injector\_\allowbreak{}params.\allowbreak{}py} fails without the fix (\texttt{pytest}: 87 passed). The runs of steps 4 and 5D are unaffected, because the \texttt{attack\_\allowbreak{}params} of \texttt{testbed.\allowbreak{}yaml} equal the defaults.
 
 % =====================================================================
 \section{Limitations and Future Work}
@@ -1280,7 +1300,7 @@ A V2X testbed for the study of cooperative maneuvering with Byzantine senders wa
 \section{Software Environment and Commands}
 \label{app:commands}
 
-Table~\ref{tab:env} gives the software and hardware environment. Listings~\ref{lst:dev}--\ref{lst:step5} give the commands of each step, run from \texttt{\textasciitilde/\allowbreak{}Code/\allowbreak{}awsim/\allowbreak{}cav-v2x} (equivalently \texttt{\textasciitilde/\allowbreak{}Code/\allowbreak{}cav-v2x}).
+Table~\ref{tab:env} gives the software and hardware environment. Listings~\ref{lst:dev}--\ref{lst:step5} give the commands of each step, run from \texttt{\textasciitilde/\allowbreak{}Code/\allowbreak{}awsim/\allowbreak{}cav-v2x} (equivalently \texttt{\textasciitilde/\allowbreak{}Code/\allowbreak{}cav-v2x}). Since commit \texttt{0e8acb31}, every recorded bag database is stored compressed with zstd at level 10 (\texttt{bags/<bag>/*.db3.zst}, approximately 15 times smaller: 67 bags from \SI{24}{\giga\byte} to \SI{1.5}{\giga\byte}); compression is lossless, checked with \texttt{zstd -t}, and one bag re-validated with identical numbers after a round trip. Before reading a bag, decompress it with \texttt{zstd -d -k bags/<bag>/*.db3.zst}, and delete the \texttt{.db3} afterwards.
 
 \begin{table}[!t]
 \caption{Software and Hardware Environment}

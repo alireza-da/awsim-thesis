@@ -110,7 +110,7 @@ Table I: Paths of code, data and documents.
 |---|---|
 | `~/Code/awsim/cav-v2x` | Research code: a ROS 2 [6] Humble colcon workspace, run in Docker. Since 2026-12-09 it has been a subfolder of the AWSIM repository (merged with history via `git subtree`); `~/Code/cav-v2x` is a symbolic link to it. Commit from `~/Code/awsim`; the remote `mine` is github.com/alireza-da/fault-tolerant-cav (public). |
 | `~/Code/cav-v2x/docs/reports/cav-v2x-testbed.tex` | Technical report (IEEEtran), the source of truth for all steps; it replaced the HTML build guide `cav-v2x-guide.html` (removed 2026-12-09, available in git history). Read it first. |
-| `~/Code/cav-v2x/docs/reports/awsim-platform-issues.tex` | Platform technical note (Issues 01–17); it replaced `awsim-bringup.html`. |
+| `~/Code/cav-v2x/docs/reports/awsim-platform-issues.tex` | Platform technical note (Issues 01–19); it replaced `awsim-bringup.html`. |
 | `~/Code/awsim` | AWSIM v2.0.1, Unity 6000.0.61f1, Shinjuku map. |
 | `~/Code/awsim/Assets/CavV2X/` | `ActorStatePublisher` (ground truth → `/awsim/ground_truth/actors`, 20 Hz) and `NpcPlanPublisher` (NPC plans → `/awsim/ground_truth/plans`, 5 Hz). |
 | `~/Code/awsim/Assets/ClaudeBridge/` | Unity MCP bridge server and `EgoRouteDriver` (pure pursuit [7]). The folder is gitignored and therefore not versioned. |

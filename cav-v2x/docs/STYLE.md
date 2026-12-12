@@ -61,6 +61,8 @@ Define each acronym at first use in the abstract and again at first use in the b
 
 Each verification result gives the command or tool that produced it (in a listing or an appendix), the software versions (AWSIM 2.0.1, Unity 6000.0.61f1, ROS 2 Humble) and the repository commit.
 
+Every batch of recorded runs gets an entry in [EXPERIMENTS.md](EXPERIMENTS.md): batch ID, date, bags, configuration, exact command, code commit, validator command and result, and caveats. Runner scripts and configurations are committed in the repository (`tools/`, `src/cav_v2x/config/experiments/`), never kept only in a scratch folder. Negative and unexpected results are logged too.
+
 ## 9. Maintenance
 
 - After each step, the testbed report gains or updates its Implementation and Verification subsections. Each platform problem becomes a numbered issue in the technical note.
