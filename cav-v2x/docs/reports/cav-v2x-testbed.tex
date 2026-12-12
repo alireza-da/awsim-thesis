@@ -1281,7 +1281,7 @@ env $A ATTACKS=intent_equivocation FRACS=0.3 \
 Table~\ref{tab:e5} gives the cost. With all receivers, the channel evaluated 31 times as many links (\num{1179533} against \num{37848} per approximately \SI{100}{\second}) and delivered \num{523811} messages against \num{15572}; \SI{56}{\percent} of the links were beyond the range of \SI{300}{\metre}. No message went to an unknown receiver, and the delivery queue stayed between 0 and 185 without growing, so the channel kept up. Under equivocation, 21 attackers sent targeted copies of each intent to every present station (alternately \SI{-4}{\metre\per\second} and \SI{+4}{\metre\per\second}), which raised the transmissions from approximately \num{39000} to \num{74000}. The decisions of the ego were identical with and without the wildcard (11 interactions, no conflicts, minimum PET \SI{4.20}{\second}). No route was completed, because \SI{120}{\second} is shorter than the route time of approximately \SI{150}{\second}; there was no standstill. The bag size did not change (\SIrange{169}{180}{\mega\byte} per \SI{120}{\second} before compression).
 
 \begin{table}[!t]
-\caption{CPU Use per Node With Multiple Receivers (Step 5E; Lifetime Average in Percent of One Core)}
+\caption{CPU Use per Node With Multiple Receivers (Step 5E; Lifetime Average at Approximately \SI{100}{\second}, in Percent of One Core)}
 \label{tab:e5}
 \centering
 \footnotesize
@@ -1289,11 +1289,11 @@ Table~\ref{tab:e5} gives the cost. With all receivers, the channel evaluated 31 
 \toprule
 Node & Ego only & All & All, equivocation \\
 \midrule
-\texttt{channel\_\allowbreak{}emulator} & 39 & 64 & 70 \\
-\texttt{attack\_\allowbreak{}injector} & 16 & 17 & 20 \\
-\texttt{ros2 bag record} & 11 & 12 & 14 \\
-\texttt{obu\_\allowbreak{}emulator} & 25 & 25 & 25 \\
-\texttt{ego\_\allowbreak{}app} & 36 & 36 & 36 \\
+\texttt{channel\_\allowbreak{}emulator} & 39.2 & 63.6 & 69.6 \\
+\texttt{attack\_\allowbreak{}injector} & 16.0 & 16.6 & 19.6 \\
+\texttt{ros2 bag record} & 10.9 & 11.9 & 13.6 \\
+\texttt{obu\_\allowbreak{}emulator} & 25.2 & 25.3 & 25.2 \\
+\texttt{ego\_\allowbreak{}app} & 35.6 & 36.5 & 36.2 \\
 \bottomrule
 \end{tabularx}
 \end{table}

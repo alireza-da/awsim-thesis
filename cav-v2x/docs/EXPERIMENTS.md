@@ -55,10 +55,10 @@ on the workstation.
   - Links per about 100 s: 37,848 with the ego only, 1,179,533 with all receivers (31 times).
     Delivered: 15,572 and 523,811 (range 300 m; 56% of links out of range). Unknown receivers 0.
     The delivery queue stays between 0 and 185 and does not grow.
-  - CPU, lifetime average in % of one core, ego only / all / all with equivocation:
-    `channel_emulator` 39 / 64 / 70, `attack_injector` 16 / 17 / 20, `ros2 bag record` 11 / 12 / 14;
-    `obu_emulator` (25) and `ego_app` (36) unchanged. Resident memory about 53 MB per node,
-    165 MB for `ego_app`.
+  - CPU, lifetime average at about 100 s in % of one core, ego only / all / all with equivocation:
+    `channel_emulator` 39.2 / 63.6 / 69.6, `attack_injector` 16.0 / 16.6 / 19.6,
+    `ros2 bag record` 10.9 / 11.9 / 13.6, `obu_emulator` 25.2 / 25.3 / 25.2,
+    `ego_app` 35.6 / 36.5 / 36.2. Resident memory about 53 MB per node, 165 MB for `ego_app`.
   - Equivocation: 21 attackers. Transmissions grow from 39k to 74k because each attacker intent
     becomes targeted copies for every present station (alternately −4 and +4 m/s). Before 5E it
     degenerated to a plain shift, because the ego was the only receiver.
