@@ -23,7 +23,8 @@ from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.actions import Node
 
 # Everything an experiment needs to be re-evaluated offline.
-RECORD_TOPICS = r"^/(clock|awsim/ground_truth/(actors|plans)|(v2x|cav)/.*|vehicle/status/velocity_status)$"
+# Only the ego's inbox: with receivers ["*"] every station has one (about 30x the rx traffic).
+RECORD_TOPICS = r"^/(clock|awsim/ground_truth/(actors|plans)|cav/.*|v2x/(?!rx/(?!ego/)).*|vehicle/status/velocity_status)$"
 
 
 def generate_launch_description():

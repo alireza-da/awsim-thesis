@@ -401,3 +401,7 @@ class History:
 
     def forget(self, sid: int):
         self.data.pop(sid, None)
+
+    def present(self, now: float, within_s: float = 1.0) -> List[int]:
+        """Senders heard within `within_s` of `now`: the stations currently on air."""
+        return sorted(sid for sid, d in self.data.items() if d and now - d[-1][0] <= within_s)

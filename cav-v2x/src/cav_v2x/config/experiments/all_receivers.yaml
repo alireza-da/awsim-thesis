@@ -1,0 +1,60 @@
+# 5E: every present station receives (channel) and is an equivocation target (injector).
+# Honest baseline: every actor transmits, the ego listens, ideal-but-latent channel.
+obu_emulator:
+  ros__parameters:
+    status_rate_hz: 10.0        # SAE J2735 BSM nominal rate
+    intent_rate_hz: 1.0
+    intent_horizon_s: 3.0         # plan+released intents: 6.9% honest violations at 3 s vs 9.2% at 5 s (tools/plan_intents.py)
+    intent_accel_max: 3.5         # measured AWSIM NPC envelope (tools/intent_compliance.py):
+    intent_decel_max: 3.5         #   honest senders break 0.30% of 5 s intents at +-3.5
+    intent_source: plan           # sender's own plan (/awsim/ground_truth/plans) when fresh, else the envelope
+    plan_margin_v: 1.0            # m/s added around the planned speed range
+    plan_margin_a: 0.5            # m/s^2 added around the planned acceleration range
+    include_ego: true
+    seed: 0
+
+channel_emulator:
+  ros__parameters:
+    receivers: ["*"]            # station names: "ego" or "npc<N>"
+    range_m: 300.0              # typical DSRC / C-V2X sidelink range
+    base_loss: 0.0              # loss probability at 0 m
+    edge_loss: 0.0              # loss probability at range_m (quadratic in between)
+    delay_mean: 0.005           # s
+    delay_jitter: 0.002         # s, uniform +/-
+    seed: 0
+
+# Receiving ego (step 5): trusting baseline, drives the ego via /control/command/control_cmd.
+ego_app:
+  ros__parameters:
+    # ClaudeBridge demo route in the URP/Dense scenes, from tools/ego_route.py on the
+    # Nov 12/13 bags. That tool printed [.., 18] + [17, 435] + [440]; 17/435 is a mismatch
+    # on the lane parallel to 18 during the right turn. The ego really goes 18 -> 440 and
+    # parks at its end. The ego SPAWNS on 255 (stopped), just before 456.
+    route_lanelets: [255, 456, 281, 284, 383, 227, 230, 361, 109, 111, 345, 15, 18, 440]
+    use_intent: true
+    stop_margin_m: 2.0
+    horizon_m: 100.0
+    # AWSIM does not clamp the ego's acceleration; the Lexus tracked +5.2 / -4.2 m/s^2.
+    ego_a_min: -4.0
+    ego_a_max: 2.5
+    ego_v_max: 8.0              # = tracking cruise speed
+
+# Attacks (step 4). "none" = honest pass-through; every transmission is still labelled.
+attack_injector:
+  ros__parameters:
+    attack: none                # see cav_v2x/attacks.py CATALOGUE; launch arg attack:= overrides
+    attackers: [""]             # explicit station names, e.g. ["npc12"]; "" = none
+    attacker_fraction: 0.0      # each NPC is an attacker with this probability (seeded, launch arg overrides)
+    start_after_s: 0.0
+    receivers: ["*"]            # keep equal to channel_emulator receivers (equivocation targets them)
+    seed: 0
+    attack_params:              # defaults in cav_v2x/attacks.py AttackParams
+      pos_offset: [25.0, 0.0]
+      speed_offset: 8.0
+      replay_delay_s: 2.0
+      delay_s: 2.0
+      ghosts: 3
+      ghost_spacing: 12.0
+      intent_speed_shift: -4.0
+      intent_accel_shift: -1.5
+      equivocation_shift: 4.0

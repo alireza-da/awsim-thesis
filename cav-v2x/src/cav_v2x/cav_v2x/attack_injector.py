@@ -47,7 +47,8 @@ class AttackInjector(Node):
             ("attackers", [""]),            # ROS 2 cannot declare an empty string array; "" entries are ignored
             ("attacker_fraction", 0.0),
             ("start_after_s", 0.0),
-            ("receivers", ["ego"]),         # needed by equivocation; keep equal to the channel's receivers
+            ("receivers", ["ego"]),         # equivocation targets; keep equal to the channel's receivers.
+                                            # "*" = every station heard in the last second
             ("history_s", 10.0),
             ("seed", 0),
         ])
@@ -69,7 +70,8 @@ class AttackInjector(Node):
         self._explicit = {parse_station_name(n) for n in cfg["attackers"] if n}
         self._fraction = cfg["attacker_fraction"]
         self._start_after = cfg["start_after_s"]
-        self._receivers = [parse_station_name(n) for n in cfg["receivers"] if n]
+        self._all_receivers = "*" in cfg["receivers"]
+        self._receivers = [parse_station_name(n) for n in cfg["receivers"] if n and n != "*"]
         self._history = History(cfg["history_s"])
         self._t0 = None
         self._attackers_seen = set()
@@ -106,7 +108,8 @@ class AttackInjector(Node):
         outs = [tx]
         if now - self._t0 >= self._start_after and self.is_attacker(sid):
             self._attackers_seen.add(sid)
-            ctx = Context(now=now, history=self._history.data, receivers=self._receivers)
+            receivers = self._history.present(now) if self._all_receivers else self._receivers
+            ctx = Context(now=now, history=self._history.data, receivers=receivers)
             outs = (self._attack.on_status if tx.kind == V2xTransmission.STATUS else self._attack.on_intent)(tx, ctx)
 
         for out in outs:

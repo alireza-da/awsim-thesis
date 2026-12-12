@@ -8,6 +8,10 @@ schedules delivery after the link delay on
     /v2x/rx/<receiver>/status     cav_v2x_msgs/V2xStatus
     /v2x/rx/<receiver>/intent     cav_v2x_msgs/V2xIntent
 
+`receivers: ["*"]` makes every station present in ground truth a receiver
+(5E); its topics are created on first delivery. Cost: about N^2 links per
+transmission round.
+
 Receivers get only the payload. All timing is simulation time, so pausing
 AWSIM pauses the channel. The delay runs from the payload's generation stamp
 and delivery is released by a sim-time timer. AWSIM stamps /clock with Unity
@@ -51,12 +55,12 @@ class ChannelEmulator(Node):
             range_m=cfg["range_m"], base_loss=cfg["base_loss"], edge_loss=cfg["edge_loss"],
             delay_mean=cfg["delay_mean"], delay_jitter=cfg["delay_jitter"]), seed=cfg["seed"])
 
+        self._rx_prefix = cfg["rx_prefix"]
+        self._all_receivers = "*" in cfg["receivers"]
         self._receivers = {}            # station id -> (status publisher, intent publisher)
-        for name in cfg["receivers"]:
-            sid = parse_station_name(name)
-            base = f"{cfg['rx_prefix']}/{station_name(sid)}"
-            self._receivers[sid] = (self.create_publisher(V2xStatus, f"{base}/status", V2X_QOS),
-                                    self.create_publisher(V2xIntent, f"{base}/intent", V2X_QOS))
+        self._explicit = {parse_station_name(n) for n in cfg["receivers"] if n != "*"}
+        for sid in self._explicit:
+            self._add_receiver(sid)
 
         self._actors = {}               # station id -> latest Actor (ground truth)
         self._queue = []                # (deliver_at, seq, receiver sid, kind, payload)
@@ -68,9 +72,14 @@ class ChannelEmulator(Node):
         self.create_timer(cfg["tick_s"], self._release)
         self.create_timer(cfg["stats_period_s"], self._log_stats)
         self.get_logger().info(
-            f"channel: receivers {[station_name(s) for s in self._receivers]}, range {cfg['range_m']} m, "
+            f"channel: receivers {['*'] * self._all_receivers + [station_name(s) for s in self._receivers]}, range {cfg['range_m']} m, "
             f"loss {cfg['base_loss']}->{cfg['edge_loss']}, delay {cfg['delay_mean']}±{cfg['delay_jitter']} s, "
             f"seed {cfg['seed']}")
+
+    def _add_receiver(self, sid: int):
+        base = f"{self._rx_prefix}/{station_name(sid)}"
+        self._receivers[sid] = (self.create_publisher(V2xStatus, f"{base}/status", V2X_QOS),
+                                self.create_publisher(V2xIntent, f"{base}/intent", V2X_QOS))
 
     def _now(self) -> float:
         return self.get_clock().now().nanoseconds * 1e-9
@@ -91,7 +100,9 @@ class ChannelEmulator(Node):
         # not when this node happened to receive it over DDS; otherwise DDS and
         # /clock lag would silently add to the configured link delay.
         sent_at = stamp_seconds(payload.header)
-        for rx_sid in self._receivers:
+        # Wildcard: stations present now (inboxes of despawned ones stay but get nothing).
+        receivers = self._explicit | self._actors.keys() if self._all_receivers else list(self._receivers)
+        for rx_sid in receivers:
             if rx_sid == tx.transmitter_station_id or (targets and rx_sid not in targets):
                 continue
             receiver = self._actors.get(rx_sid)
@@ -101,6 +112,8 @@ class ChannelEmulator(Node):
             outcome, delay = self._channel.link(distance(sender, receiver))
             self._stats[outcome] += 1
             if outcome == DELIVERED:
+                if rx_sid not in self._receivers:
+                    self._add_receiver(rx_sid)
                 heapq.heappush(self._queue, (sent_at + delay, next(self._seq), rx_sid, tx.kind, payload))
 
     def _release(self):
