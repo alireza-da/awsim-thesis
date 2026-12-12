@@ -31,7 +31,7 @@ on the workstation.
 | d5 | 2026-12-10 | 5D | 24 | `c208f4a3` | 66/72 | V-J |
 | c5w | 2026-12-09 | 5C part 2 | 8 | `2e6c1533` | 24/24 | V-I |
 | c5v | 2026-12-09 | 5C part 2 (intermediate) | not recorded | uncommitted | not used | V-I |
-| c5 | 2026-12-09 | 5C part 1 | 8 | `d7ed9eb4` (validator `2e6c1533`) | 12/16 | V-H |
+| c5 | 2026-12-09 | 5C part 1 | 8 | `d7ed9eb4` (from memory, consistent with file times; validator `2e6c1533`) | 12/16 | V-H |
 
 ## l5+8: accidental lure runs with the opposite lie
 
@@ -116,7 +116,20 @@ on the workstation.
 - **Result:** 88 interactions, no conflicts, minimum PET 0.45 s, 9 close interactions. 4 of 8 runs
   did not complete the route; 3 of them deadlocked (standstill of 20 s or more), all at the junction
   of lanelet 345.
-- **Command:** not recorded for this batch. The runner was committed later, and its header has no
-  c5 command; the closest documented form is the step 5A launch (testbed report, Listing for
-  step 5A) with the traffic seed set in the scene and `use_intent` set per run. Asked of the
-  implementer session on 2026-12-12.
+- **Code:** ego of step 5A, commit `d7ed9eb4` (no signal handling); scene with `_useV2i: 0` (V2I was
+  switched on only in `2e6c1533`). The commit is from the implementer session's memory. It is
+  consistent with the file times: the eight `metadata.yaml` files were written 15:09 to 15:23 on
+  2026-12-09, after `d7ed9eb4` (14:58) and before `2e6c1533` (17:07). Uncommitted edits in the
+  working tree at that time cannot be ruled out.
+- **Commands (as run):** a scratch predecessor of `tools/run_experiment.sh` (`run_seeds.sh`, default
+  `DUR=110`, `PREFIX=c5`) set the TrafficSimulator `_seed` for each seed 1 to 4, pressed Play, ran one
+  of the following from `cav-v2x/`, stopped the container after 110 s and renamed the bag to
+  `bags/c5_seed{N}_{intent|status}`:
+  - intent: `./dev.sh "ros2 launch cav_v2x testbed.launch.py record:=true"`
+  - status: `./dev.sh "ros2 launch cav_v2x testbed.launch.py record:=true config:=/ws/.home/scratch/testbed_status_only.yaml"`
+    (that scratch file is `testbed.yaml` with `use_intent` false; it is now
+    `src/cav_v2x/config/experiments/status_only.yaml`)
+- **Equivalent today:** set `_useV2i: 0` in `AutowareSimulationURPDense.unity`, use the `ego_app` of
+  `d7ed9eb4`, then run
+  `DUR=110 PREFIX=c5 ATTACKS=none FRACS=0.0 TAG=intent tools/run_experiment.sh` and
+  `DUR=110 PREFIX=c5 ATTACKS=none FRACS=0.0 TAG=status CFG=/ws/src/cav_v2x/config/experiments/status_only.yaml tools/run_experiment.sh`.
